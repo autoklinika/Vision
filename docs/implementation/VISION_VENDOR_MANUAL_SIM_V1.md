@@ -437,3 +437,44 @@ physical stopping and motion acceptance are not established by this test.
 Physical WebGUI motion controls remain disabled. No further VirtualBus
 experiments performed. The next step is supervised integration of the stock
 MoveIt/Servo/JTC path, after establishing the local protective conditions.
+
+## Physical DEV — stock MoveIt and Servo startup with disconnected execution (2026-12-03)
+
+Started the existing AgileX MoveIt demo launcher on VENTUNO Q, following
+actual factory joint feedback in local ROS domain 181. The factory CAN
+owner was not restarted. The standard MoveGroup, robot state publisher,
+ros2_control GenericSystem and JTC are running. No VirtualBus is used.
+MoveGroup trajectory execution is disabled. The joint state broadcaster
+output is explicitly disconnected from the physical driver; the physical
+command input has zero publishers. The new processes are transient DEV
+units without automatic restart, not new control programs or a persistent
+production installation. Model settings are private host configuration.
+
+Read-only graph and service inspection confirmed active JTC and joint
+state broadcaster, stock GenericSystem, and exact agreement of the
+MoveGroup joint state with the sampled physical feedback (0 rad maximum
+error). The first graph query was too early in DDS discovery; bounded
+waiting for the actual nodes resolved this without changing DDS settings.
+The reviewed Servo 2.12.4 with official upstream #3529 backport was started
+using the existing parameters and exact URDF/SRDF read from MoveGroup.
+The initially rejected textual model comparison differed only in numeric
+formatting of zero TCP offsets; normalized geometry matched.
+
+Verified Servo trajectory output connected to the stock JTC subscriber,
+no publisher on the Servo Cartesian input, no publisher on the physical
+joint command input, and no subscriber on the broadcaster output. Standard
+scene synchronization and selection of TWIST mode succeeded. 74 idle Servo
+status samples code 0. Collision checking and OctoMap checking parameters
+are enabled, but the live scene has zero world objects, zero attached
+objects and zero OctoMap bytes. This is not collision acceptance. The JTC
+internal mock joint state was not aligned to the physical pose and must not
+be treated as a physical state source. No trajectory, Cartesian motion,
+ENABLE or HOLD command was sent. Physical CAN TX remained 133 -> 133;
+all seven drives remained OFF and the existing station DEV was preserved.
+
+Remaining: current as-built tool/table scene, synchronized controller
+startup, the existing independent protective conditions/local supervised
+acceptance, and the minimal existing Core-to-Servo physical input binding.
+The NERO-RECOVERY-01 issue remains open; physical motion is not authorized.
+The WebGUI physical MANUAL still has no active execution route. No new
+motion transport, custom kinematics or vendor source changes were made.
