@@ -1,0 +1,383 @@
+# NERO MANUAL — vendor-first simulation foundation
+
+Owner direction: 2026-12-03. Base: main after PR #82, with no legacy MANUAL implementation imported.
+
+## Component ownership
+
+- The existing NERO module in WebGUI captures focused keyboard input and sends bounded, timestamped operator intent. It does not calculate joint positions or command drives.
+- The existing authenticated station API and Core socket remain the only Vision communication path. Core converts one key and the declared speeds to an SI Cartesian velocity vector. It does not retain or replay motion.
+- The simulation fixture publishes the standard ROS 2 geometry_msgs/TwistStamped on the existing MoveIt Servo Cartesian input, preserving the original timestamp and base_link frame.
+- Vendor MoveIt Servo handles inverse kinematics, motion limits, collision checking, and its own input timeout. Standard JointTrajectoryController receives its trajectories.
+- The unchanged AgileX agx_arm_moveit/demo.launch.py provides the simulated NERO model and mock_components/GenericSystem. It is not the physical AgileX driver.
+
+No second CAN owner, custom IK, trajectory relay, standalone production service, or Vision motion watchdog is introduced.
+
+## Restricted scope
+
+The UI and API are **simulation only**. The production constructors and CLI do not enable this fixture. A loopback-only simulation listener must explicitly opt in, and an isolated Core without a runtime or session root must explicitly receive a fixture publisher. The reader role, anonymous requests, non-loopback callers, foreign Core instances, expired/future inputs, unknown keys and out-of-range speeds are rejected. No physical hardware connection or production ROS publisher is included. Stage 2 adds only the existing vendor services in an isolated VirtualBus composition, described below.
+
+Simulation input is limited to 1–5 mm/s and 1–2 degrees/s. This is a conservative lab test range, not a physical robot limit. Only the focused keyboard surface accepts one key at a time; it does not queue movement. Releasing the key or losing focus clears the input, with Servo's configured 150 ms input timeout remaining responsible for expired/missing inputs. Neither the fixture report nor an HTTP success response proves real robot motion or safety.
+
+The production GUI remains unchanged without this capability. PR #81 is a separate, unmerged diagnostics change; integration with its NERO diagnostics panel will need coordinated review. Do not copy the retired MANUAL path.
+
+## Reproducing the isolated acceptance
+
+Use the approved Vision VENTUNO Q development host and an isolated NVMe directory. Build the station GUI with its pinned dependencies (VITE_VISION_DEPLOYMENT=station npm run build).
+
+Run tools/lab/vendor_manual_sim.py with the installed ROS 2 Jazzy and AgileX vendor workspace sourced, a compatible Firefox/Playwright cache, a private short NVMe temp root in VISION_SIM_TMP, and STOCK_SERVO_PREFIX referring to the reviewed vendor Servo build. Set ROS_DOMAIN_ID=229 and ROS_LOCALHOST_ONLY=1. The harness refuses an occupied discovery domain, checks that ros2_control is using only active mock hardware, and never connects the AgileX driver to physical CAN. Stage 1 used the vendor demo with follow:=false; stage 2 uses follow:=true, the original vendor ROS node on a process-local VirtualBus, and the same standard planning scene Get/Apply services; it requires the reviewed Servo build with the upstream initialization fix (MoveIt PR #3529). No system installation is performed.
+
+The current validation used AgileX source revision 505111406c9b9f8e8bce377d9d50c04fc8590b02, MoveIt Servo 2.12.4 with the upstream initialization backport, and the unchanged stock trajectory controller. It exercised the real authenticated browser, station WSGI, Core IPC, and ROS mock in one test. Logs, generated URDF, accounts and local receipts remain private on NVMe, outside Git.
+
+## First acceptance (2026-12-03)
+
+- All twelve key mappings and zero velocity: tested.
+- Real browser PageUp hold/release: 25 inputs, one zero, max joint displacement 0.023437 rad, settled drift 0.0 rad.
+- Interrupted HTTP input: 20 inputs, no zero, max displacement 0.024133 rad, settled drift 0.0 rad.
+- 133 standard trajectory messages; 691 Servo status observations with code 0.
+- Physical CAN TX unchanged (132 to 132). Simulated processes and temporary account closed.
+
+The first harness attempt rejected a too-long Unix socket path. Only the private fixture path was corrected, not Core's path validation.
+
+## Remaining work
+
+Physical commissioning is out of scope. Stage 2 has now integrated the manufacturer services and vendor ROS telemetry from an idealized VirtualBus. Remaining gates include preventing unrequested re-enable on feedback recovery, the complete calibrated station scene, and independently supervised hardware acceptance. The first acceptance had only one direction of observed simulated movement (all twelve key mappings were unit tested); Stage 5 below supersedes that coverage. The laboratory still has no real tool/payload, approved OctoMap collision validation, or physical CAN connection. It is not a safety-rated stop or authorization to energize NERO.
+
+## Stage 2 — vendor drive services (2026-12-03)
+
+The existing simulation-only Core/API adds a single bounded drive-command route.
+The isolated fixture delegates ENABLE/DISABLE to AgileX enable_agx_arm (SetBool),
+opens/closes the manufacturer's control_enable gate (SetBool), and sends
+emergency_stop (Empty) for HOLD only after closing the gate. There is no custom
+drive controller, safety-rated stop, trajectory relay, SDK reimplementation or
+additional production service.
+
+All seven drive states are read from the manufacturer's feedback/motor_status
+DiagnosticArray. Unknown/stale/faulted diagnostics cannot admit nonzero input.
+The GUI shows the last acknowledged gate command separately from the reported
+drive states; it never equates an Empty service reply to proof of stopped motion.
+The laboratory requires confirmed OFF/closed at ENABLE and synchronized simulated
+joint feedback and JTC. After HOLD, this lab requires DISABLE before the next
+ENABLE. No automatic retry of an uncertain command. The laboratory uses a 500 ms
+receipt freshness bound for diagnostic messages; this is not a calibrated
+physical freshness limit.
+
+The existing vendor VirtualBus plant test fixture is reused (now in tools/lab),
+with an AF_CAN-blocking Python audit hook, explicit localhost domain 229, and
+the exact verified vendor source SHA-256
+52d9101bf8519bf4a71f9b491d259dc4501e72aeb35eba361d1f25f7ef0ca2c3.
+Only the SDK's transport configuration is substituted. Neither vendor source
+nor system packages are changed. This idealized plant accepts vendor-encoded
+targets and emits synthetic CAN feedback; the actual vendor ROS node decodes
+and publishes it. No actual dynamics, load, brake force or safety stop is proven.
+
+First two lab attempts stopped before ENABLE: ROS Jazzy DiagnosticStatus.level
+was delivered as a single byte (b'\\x00'), whereas the initial test expected the
+integer zero. Corrected the fixture decoder to recognize the same OK value in
+both representations; did not relax fault checks or modify the vendor driver.
+
+Full Firefox/Core/IPC/API/ROS/Servo/JTC/SDK/VirtualBus acceptance:
+- Start: all seven OFF, gate closed.
+- ENABLE: all seven ON, gate open.
+- Release and transport loss: actual virtual feedback moved; settled drift 0 rad.
+- HOLD in rest: all seven ON, gate closed; settled drift 0 rad.
+- DISABLE: all seven OFF, gate closed.
+- 134 trajectories, 842 Servo code-0 status observations, 1336 full SDK move_j
+  targets, 1 enable, 1 disable, 0 unexpected plant frames.
+- Final virtual feedback vs JTC max error about 8.15 microradians.
+- Physical CAN TX unchanged (132 to 132). No operational service restart.
+
+### Physical acceptance blockers
+
+The manufacturer source _publish_thread attempts _enable_arm(True) after
+feedback recovery when its retained enable_flag is true, even when auto_enable
+is false. The gate acknowledgement does not prevent this power re-enable.
+This is a source-level finding, not a physical or recovery fault-injection
+acceptance. The vendor emergency_stop service is Empty: it may return without
+sending a command when feedback is unavailable; its normal path commands the
+observed joint position. It is not a certified hardware emergency stop.
+The current HOLD experiment was performed after simulated motion had settled;
+no stop distance or braking under motion has been validated. Physical DISABLE
+requires separate consideration of gravity/support. Do not enable a real arm
+with this fixture or treat the test result as authorization for physical motion.
+
+## Stage 3 — manufacturer acceptance experiments (2026-12-03)
+
+Scope: isolated verification only, no production implementation changes.
+Physical acceptance remains BLOCKED. The tests below exercise the original
+AgileX ROS node/SDK and stock MoveIt, without changing vendor source or
+adding another production motion/drive owner.
+
+### HOLD under continuing joint targets
+
+Run the existing vendor_manual_sim.py harness with VISION_SIM_ACCEPTANCE=1
+in a fresh private lab directory, localhost domain 229. The fixture starts
+with aligned virtual joint feedback and the standard GenericSystem JTC,
+drives OFF and vendor gate closed. This mode exercises the existing
+FollowJointTrajectory action with the unchanged vendor ROS driver on
+process-local VirtualBus. It does not depend on browser release/blur or
+Servo input timeout.
+
+After observing nonzero joint movement, the test closes control_enable
+and invokes emergency_stop. The JTC goal continues to its completion; the
+vendor gate prevents further targets reaching the virtual plant. Results:
+pre-request motion 0.000453786 rad, motion between sampled HOLD request
+and settled observation 0.000087267 rad, controller continuation after
+HOLD 0.01810008 rad, virtual settled drift 0 rad, all seven drives ON.
+No explicit zero Twist was sent. The Empty service result is not proof
+of a safety-rated stop. The idealized plant does not model braking,
+inertia or gravity. Earlier browser HOLD trials failed to establish
+continued motion in the last observation interval; a direct Twist trial
+also encountered Servo initialization timing. The independent stock JTC
+experiment establishes the downstream vendor behavior, not a physical
+keyboard-to-braking-distance acceptance.
+
+### Feedback loss/recovery
+
+The acceptance-only VirtualBus fixture suppresses feedback and simulates
+loss of drive power while leaving the vendor driver's retained state
+unchanged. No real device, physical CAN, SDK health check modification
+or injected vendor enable call during recovery is involved.
+
+- With prior ENABLE and closed vendor gate, loss was recognized and
+  telemetry became unknown. On restore the original driver emitted an
+  additional enable frame and all seven virtual drives became ON.
+- After an explicit DISABLE, the second loss/restore cycle left all
+  seven drives OFF, with no additional enable frame.
+- Vendor source and frame receipt agree: auto_enable=false is not a
+  prohibition of automatic re-enable after feedback recovery. Closing
+  control_enable does not prevent this drive power transition.
+- The laboratory ended with virtual drives OFF, 2 enable frames
+  (1 explicit, 1 automatic), 1 explicit disable, no unexpected frames,
+  and physical CAN TX 132 -> 132.
+
+The successful experiment reproduces a physical commissioning blocker;
+it is NOT a successful no-auto-reenable safety test. A supported vendor
+configuration or reviewed vendor correction is required before physical
+ENABLE can be considered. Do not mask the problem in WebGUI, and do not
+substitute automatic physical DISABLE for HOLD on a gravity-loaded arm.
+
+### Archived station geometry and collision monitor
+
+Use tools/lab/vendor_station_scene_check.py in a fresh private lab
+directory, ROS_DOMAIN_ID=230, ROS_LOCALHOST_ONLY=1, with the reviewed
+STOCK_SERVO_PREFIX and the standard vendor ROS workspace sourced.
+VISION_SIM_STATION_ARCHIVE, VISION_SIM_ECU_ARCHIVE and
+VISION_SIM_PARK_PROFILE select local private historical inputs; no
+calibration, recorded joint states or scene binaries are committed.
+The script verifies manifest hashes and all nine vendor collision mesh
+hashes, loads the exact archived URDF/SRDF with standard MoveGroup and
+Servo, publishes fixed simulated joint feedback, and uses the standard
+ApplyPlanningScene/GetPlanningScene/GetStateValidity interfaces.
+Trajectory execution is explicitly disabled and the Servo output topic
+has no actuator consumer. No AgileX driver or controller is launched.
+
+The current vendor effector_type=none configuration omits flange_link
+collision geometry (8 collision links, versus 9 in the archived model).
+The complete archived model is tested independently rather than silently
+attaching its scene to an incompatible URDF.
+
+The two candidate scenes are deliberately tested separately: their table
+elevations and tool touch-link policies differ.
+No saved ACM is copied over the selected model's semantic configuration,
+no touch-link allowances are expanded, and saved robot state is not
+loaded as current feedback.
+
+- Bare archived model: 3/3 checked joint states valid.
+- Recent candidate table + attached Sony mock: 3/3 states valid.
+- Older candidate table + ETC3 + attached Sony mock: 0/3 states valid;
+  all three report contact between flange_link and the attached tool.
+- A deliberate synthetic overlapping obstacle in the recent candidate
+  scene made the state invalid. Standard Servo reported 104
+  HALT_FOR_COLLISION (code 5) observations with collision checks enabled.
+- Both archived candidates have empty OctoMap. Calibration approval
+  remains NOT_APPROVED. This does not establish a complete, current,
+  physically approved station scene, tool transform, or clearance.
+- Physical CAN TX unchanged (132 -> 132). All lab processes stopped.
+
+Remaining: resolve the vendor re-enable behavior, synchronize the
+actual flange/tool model with the selected vendor configuration,
+validate the station profile/ECU geometry and RGB-D/OctoMap, and perform
+separately approved supervised commissioning. The production branch,
+services and vendor source remain unchanged.
+
+Post-change regression: default browser/Core/Servo/JTC/vendor VirtualBus
+E2E PASS (134 trajectories, 839 Servo status-code-0 observations,
+1339 complete SDK targets, release/loss settled drift 0 rad, 7/7 drives
+OFF at exit). Seven targeted API/Core tests PASS. Changes are confined to
+test fixtures and documentation; no runtime source was modified.
+
+## Stage 4 — upstream recovery review (2026-12-03)
+
+Official public refs verified on the review date:
+- agx_arm_ros ros2: 747d0722074d4cebc095d8d44f3ef68d2023ba6f,
+  committed 2026-11-19; previous installed source revision 5051114.
+- pyAgxArm master: d90e234ba8e408cfa964b38aa9120b3131fc9f85,
+  committed 2026-10-15; already the revision used locally.
+- The ROS repository had one public branch, no tags/releases, and no open
+  pull request addressing recovery re-enable. The related pyAgxArm issue
+  #70 asks about this behavior, but no supported resolution was found.
+
+Official commit 747d072 clears enable_flag at the start of a requested
+DISABLE, even when confirmation is uncertain. It does not remove automatic
+ENABLE after loss/recovery when the driver remembers a prior ENABLE.
+The official README describes recovery re-enable, while auto_enable only
+controls startup and control_enabled gates motion commands.
+
+Reproduced the stage 3 fault experiment in a private NVMe review using
+the exact latest official ROS node and SDK source. Verified imported
+driver source SHA-256 c6ccd237a2cbe3cb736d8128cce630ddd93ce78ea569c3cd74cd7a1cb9390d9e.
+Existing mock MoveIt/JTC composition remained unchanged; only the
+test fixture's expected vendor source hash and module import paths were
+adapted to select the clean upstream checkout. No system package update.
+
+Results:
+- Independent HOLD with continuing mock JTC targets passed; settled
+  virtual feedback drift 0 rad, all seven drives remained ON.
+- After prior ENABLE, simulated feedback and drive power loss, the stock
+  driver emitted one additional ENABLE frame after recovery without a
+  new operator command, despite auto_enable=false and the closed gate.
+  All seven virtual drives became ON.
+- After an explicit confirmed DISABLE, repeating loss/recovery left all
+  seven virtual drives OFF and emitted no additional ENABLE frame.
+- Virtual frame receipt: two ENABLE frames (one explicit, one automatic),
+  one DISABLE, fifteen complete move_j targets, zero unexpected frames.
+  Final virtual drives OFF, physical CAN TX 132 -> 132.
+- The lab test PASS means the defect was reproduced, NOT that the
+  no-unrequested-enable requirement passed.
+
+No official parameter disabling recovery re-enable was found in the
+reviewed source and documented parameters. An experimental vendor source
+change was not made or tested. Both private upstream source checkouts
+remained clean. No operational services, physical CAN or drive states
+were changed. Physical commissioning remains BLOCKED.
+
+Upstream references:
+https://github.com/agilexrobotics/agx_arm_ros/commit/747d0722074d4cebc095d8d44f3ef68d2023ba6f
+https://github.com/agilexrobotics/agx_arm_ros/blob/747d0722074d4cebc095d8d44f3ef68d2023ba6f/README_EN.md
+https://github.com/agilexrobotics/pyAgxArm/issues/70
+
+Next gate: obtain an official supported recovery policy/correction from
+AgileX for fresh operator authorization after communication/power loss,
+with independent safety review and verified feedback. Do not mask the
+behavior in WebGUI, infer safety from the motion gate, or automatically
+disable a gravity-loaded physical arm. Keep the existing vendor-first
+architecture and the current physical acceptance prohibition.
+
+
+## Owner decision — deferred vendor recovery issue (2026-12-03)
+
+Open issue NERO-RECOVERY-01: automatic ENABLE after feedback/power recovery
+was reproduced with both the installed vendor driver and official upstream
+747d072. Owner decided to defer this issue and continue MANUAL development.
+
+The defect remains open, not accepted as safe or resolved. Physical
+commissioning remains BLOCKED until recovery behavior and the station
+geometry are separately accepted. No vendor patch, workaround, automatic
+DISABLE, or operational change is authorized by this deferral. Continue
+only the isolated simulation and operator-interface development.
+
+
+## Stage 5 — complete operator keyboard and speed matrix (2026-12-03)
+
+Scope remains simulated MANUAL only. The existing NERO panel now displays the
+base_link reference frame, six signed Cartesian axes, live held-key indication
+(distinct from observed movement), keyboard focus, and explicit speed validation.
+Linear and angular inputs are locked while a key is held or a drive request is
+in progress. No new Core motion code, production adapter, controller, trajectory
+relay, or vendor driver modification is introduced.
+
+| Axis | Negative | Positive |
+| --- | --- | --- |
+| X | Down | Up |
+| Y | Left | Right |
+| Z | PageDown | PageUp |
+| RX | Q | E |
+| RY | R | F |
+| RZ | T | G |
+
+Set `VISION_SIM_AXES=1` for the existing isolated E2E fixture. The real browser
+rejects a zero speed, declares 3 mm/s and 1.5 degrees/s, verifies the held-key UI
+and locked speed controls, then exercises each of the twelve directions. The
+fixture checks the actual published SI vector, at least one zero on release,
+the sign of TCP movement using the standard MoveIt `/compute_fk` service, and
+settled joint drift below 0.001 rad. It then repeats release/loss and manufacturer
+drive service tests. No separate kinematic implementation is introduced.
+
+First complete matrix acceptance: 12/12 directions, 501 standard trajectories,
+2056 Servo status samples with code 0, 0.0 rad settled joint drift for each axis,
+release, lost input, and HOLD in the settled state. All seven virtual drives
+returned OFF; physical CAN TX remained 132 -> 132. This is idealized VirtualBus
+feedback, not evidence of physical TCP accuracy or physical stopping distance.
+
+Resume regression on VENTUNO Q: API 191/191, Core 631/631, GUI 73/73,
+TypeScript, ESLint, station build and git diff check passed. The initial API
+run rejected an overlong temporary socket path (9 errors); the rerun used a
+short private NVMe temporary root and passed without modifying Core validation.
+
+Fresh build E2E repeat: 12/12 directions, 494 standard trajectories, 2072
+Servo status samples with code 0, release/loss/settled HOLD drift 0.0 rad,
+all seven virtual drives OFF at exit and physical CAN TX 132 -> 132. An initial
+launcher attempt used the unpatched Servo prefix and stopped before virtual
+ENABLE (zero virtual ENABLE frames); corrected the host-local prefix to the
+previously reviewed official #3529 backport. No readiness check was relaxed.
+
+The local isolated DEV worktree and private repeatable E2E launcher use the
+existing fixture, pinned browser cache, reviewed Servo, vendor workspace and
+process-local VirtualBus. The launcher is a host-local test entry point, not a
+new installed service or a persistent operator UI. Private host paths and logs
+are not shipped in the repository. No operational restart or actuator access.
+
+Legacy retirement: PR #81 includes 97989d1 (retire legacy MANUAL) and remains
+separate. A source scan of this branch and the cleaned PR #81 worktree found
+no retired MANUAL control module/route or relay. The existing station DEV
+preview remains read-only NERO diagnostics using the previous guarded
+manufacturer-facing diagnostics process; replacing that physical CAN owner
+requires separate supervised acceptance. Do not revive the deleted MANUAL path.
+Physical commissioning remains BLOCKED by NERO-RECOVERY-01 and the calibrated
+station scene; the deferred issue is not resolved by the keyboard tests.
+
+## Stage 6 — physical integration preparation, read-only pose review (2026-12-03)
+
+The installed manufacturer already supplies `start_single_agx_arm_moveit.launch.py`.
+It composes the stock driver and MoveIt demo with standard JTC, vendor
+`feedback/joint_states`, `feedback/motor_status`, `feedback/arm_status`,
+`control/joint_states` and `enable_agx_arm`, `control_enable`, `emergency_stop`
+services. No custom physical driver or additional control layer is required.
+The combined launcher is NOT a safe commissioning default: `auto_enable`
+defaults true, and `auto_control_gate=false` selects an initially open gate.
+The optional automatic gate follows the trajectory action execution status;
+it must not be assumed to provide admission for the Servo topic stream.
+The recovery re-enable defect remains unresolved. The physical stock driver
+was not launched or connected to CAN and the existing diagnostics owner
+was not restarted or replaced.
+
+Added optional `VISION_SIM_OBSERVATION` to the existing planning-only lab.
+It reads a fresh complete stationary seven-joint observation from the
+existing diagnostics snapshot, requires all seven drive states OFF and the
+reported control gate closed, and rejects stale observations. It waits at
+most three seconds for a sample whose component timestamps are each under
+one second old. It copies only the measured pose to the isolated ROS domain;
+no live-domain ROS subscriptions, Servo command publisher, trajectory
+controller or physical driver are started in this mode. This is a geometry
+review, not an actuator admission mechanism. The physical observation and
+scene binaries remain private on the NVMe host.
+
+Result: live pose captured with 64.4 ms joint-observation age; 9/9 vendor
+collision meshes verified, standard MoveIt FK to tcp_link PASS, bare model
+valid and both selected historical scene candidates valid at the captured
+pose (no reported contacts). The older candidate for this run is the
+archived ETC3 74 mm scene, not an assertion that the earlier flange/tool
+contact finding has been resolved. Both candidates have empty OctoMap;
+calibration, current tool geometry, TCP and clearances remain unapproved.
+The original negative-control code is unchanged; this observation-only
+mode intentionally does not send even simulated Servo commands.
+The first attempt rejected an older parameter sample; the bounded fresh
+snapshot wait fixed the lab acquisition without relaxing the age threshold.
+Physical CAN TX 132 -> 132, all seven drives remained OFF at the final
+observation, control gate closed, all lab processes stopped. Syntax and
+Git diff checks PASS. No physical commands, installation or deployment.
+
+Next gate: independently confirm as-built table, flange/tool/TCP geometry,
+resolve supported vendor recovery policy and verify physical HOLD before
+commissioning. Stage 6 prepares the model/interface boundary, not a physical
+motion adapter. Physical execution remains BLOCKED.

@@ -9,6 +9,7 @@ from vision_api.library_reports import (validate_library_report, validate_librar
 from vision_api.reports import _timestamp, validate_session_report, validate_events_report
 from vision_api.station_owner import NoActiveSession
 from .inspection import InspectionRejected, validate_inspection_report
+from .servo_input import valid_report as valid_servo_report
 from .draft_editor import DraftConflict, DraftNotFound, DraftRequestInvalid, validate_draft_report, validate_diagnostic_report, validate_asset_report, ASSET_WIRE_LIMIT, FIELDS
 from .protocol import (ERRORS, exchange_timeout, PROTOCOL, REQUEST_LIMIT, RESPONSE_LIMIT,
                        check_peer, checked_path, checked_socket, receive, send,
@@ -122,6 +123,15 @@ class RemoteStationOwner:
                 or report["throughSequence"] != through):
             raise ReportUnavailable()
         return report
+
+    def simulation_servo_report(self):
+        return self._read("simulation_servo", {}, valid_servo_report)
+
+    def simulation_servo_input(self, intent):
+        return self._read("simulation_servo_input", intent, valid_servo_report)
+
+    def simulation_drive_command(self, intent):
+        return self._read("simulation_drive_command", intent, valid_servo_report)
 
     def inspection_report(self):
         return self._read("inspection", {}, validate_inspection_report)
