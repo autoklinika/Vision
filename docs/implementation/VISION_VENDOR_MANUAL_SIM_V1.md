@@ -545,3 +545,80 @@ protective conditions require confirmation. NERO-RECOVERY-01 remains open.
 Physical execution stays disconnected and no local physical movement or drive
 activation was requested. Operator kiosk keypress acceptance is still pending.
 No production service changes or merge to main.
+
+## Physical DEV — reuse archived minimal static MANUAL scene (2026-12-03)
+
+The owner selected the minimal static MANUAL scope: NERO, factory flange,
+table and the existing mounted Sony collision geometry. No ECU object,
+camera calibration, optical TCP, or new OctoMap integration is needed for
+this disconnected input stage. Collision checking remains enabled.
+
+Vendor-first: use the existing factory
+`nero_with_flange_description.xacro`, standard MoveIt configuration and
+`ApplyPlanningScene`. The chosen coherent source is the private recent
+`station-geometry-review` archive. The older frozen baseline has different
+table elevation, padding and touch-link policy; do not combine them.
+The 2026-11-23 mounting record states the adapter is enclosed inside J7.
+The archive contains three Sony collision primitives and no separate
+external adapter volume. The selected mechanical TCP is the archived
+flange mounting-face center, not the optical center. It is not a new
+calibration or approval of the as-built installation.
+
+One-time setup (not a runtime bridge): source the existing ROS Jazzy and
+AgileX overlay, set local domain 181, and run
+`tools/ros2/prepare_nero_dev_initial_positions.py` to create a fresh private
+NVMe prefix from stationary physical feedback. Prepend the private prefix
+to AMENT_PREFIX_PATH. With the verified archive and previous stock Servo
+parameter file, run:
+
+    python3 tools/ros2/nero_dev_static_scene.py prepare --archive "$ARCHIVE" --prefix "$PREFIX" --servo-template "$SERVO_TEMPLATE"
+
+Keep the stock demo launcher arguments and disconnected execution settings
+unchanged, with the prepared prefix and the existing `tcp_offset`
+argument read from the generated `tcp-offset.json`. Use the prepared
+`stock-servo.yaml` for the standard Servo node. With the read-only NERO
+observer running and the WebGUI input stopped, run:
+
+    python3 tools/ros2/nero_dev_static_scene.py apply --archive "$ARCHIVE" --prefix "$PREFIX" --observation "$OBSERVATION"
+
+The helper verifies archive and vendor mesh hashes, matches the generated
+URDF geometry and the live MoveGroup/Servo URDF and SRDF to the archive,
+checks fresh drive-OFF feedback and the disconnected graph, and applies
+only the one table and one attached Sony object via the standard service.
+It does not load historical joint state or an archived allowed collision
+matrix, add any collision exemptions beyond the reviewed model, or
+publish a motion/drive command. Select standard TWIST mode and restore
+WebGUI DEV only after checking the scene and controller. Reapply the
+private archive after a future MoveGroup restart; no new persistent scene
+service is introduced. Refresh the initial controller positions if the
+physical pose changes.
+
+Acceptance on VENTUNO Q: archived hashes and generated geometry match;
+one world object, one attached object on link7, existing flange-only
+touch-link policy; readback primitive dimensions and poses agree with
+the archive. Standard GetStateValidity at the actual measured pose
+returned valid=true, contacts=[]; 20 idle Servo status samples code 0,
+TWIST selected, Servo secondary planning scene monitor subscribed.
+JTC feedback and reference both match real feedback with max error 0 rad.
+WebGUI DEV HTTP 200 and local MANUAL capability available. Physical
+motion topic publishers 0/8, disconnected output subscribers 0,
+CAN TX unchanged 133, seven drives OFF. The stock CAN owner and
+production services were not restarted. No trajectory/motion command
+was sent.
+
+During reload, the old disconnected Servo did not exit after SIGTERM
+and was terminated individually. The first preflight rejected missing
+observer feedback because stopping the DEV preview also stopped its
+PartOf observer; starting that read-only observer separately restored
+feedback. DDS discovery was incomplete at the first new-node query; a
+bounded repeat of the same preflight resolved it without relaxing the
+checks. The final diagnostic initially looked for the public Servo node
+rather than the private planning scene monitor; the graph check confirmed
+the actual private Servo subscriber.
+
+The current scene remains a diagnostic candidate, not an accepted
+physical safety model. Both collision-check flags remain enabled;
+OctoMap is empty. The physical independent protective conditions,
+as-built geometry/clearances, unresolved NERO-RECOVERY-01 and supervised
+hardware acceptance still gate actual motion. Physical execution remains
+disconnected. No merge to main or production deployment.
