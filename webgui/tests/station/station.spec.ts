@@ -839,7 +839,8 @@ test('NERO live read-only telemetry clears expired feedback and never writes con
 
 test('NERO diagnostics shows source codes, filtered history and explicit clear confirmation',async({page})=>{
  const state=await mockStation(page);state.role='operator';
- let commissioned=false,partial=false,commands:unknown[]=[];
+ let commissioned=false,partial=false;
+ const commands:unknown[]=[];
  await page.route('**/api/v1/devices/nero',route=>route.fulfill({contentType,body:JSON.stringify(neroFixture())}));
  await page.route('**/api/v1/devices/nero/diagnostics',route=>{
    const d=diagnosticsFixture(commissioned);

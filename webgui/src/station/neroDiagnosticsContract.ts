@@ -33,6 +33,8 @@ function cov(v:unknown):v is Coverage{
  return record(v,['source','family','stamp'])&&isOne(v.source,sources)&&isOne(v.family,families)&&familyFor(v.source,v.family)&&stamp(v.stamp);
 }
 function event(v:unknown):v is Diagnostic{
+ // Control characters are explicitly forbidden in diagnostic descriptions.
+ // eslint-disable-next-line no-control-regex
  if(!record(v,['source','family','code','hex','description','severity','stamp'])||!isOne(v.source,sources)||!isOne(v.family,families)||!familyFor(v.source,v.family)||!stamp(v.stamp)||!int(v.code,v.family==='ARM_MASK'?65535:255)||!isOne(v.severity,severities)||typeof v.description!=='string'||v.description.length<1||v.description.length>100||/[\x00-\x1f\x7f]/.test(v.description))return false;
  return v.hex==='0x'+v.code.toString(16).toUpperCase().padStart(v.family==='ARM_MASK'?4:2,'0');
 }
