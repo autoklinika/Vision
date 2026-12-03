@@ -205,3 +205,60 @@ E2E PASS (134 trajectories, 839 Servo status-code-0 observations,
 1339 complete SDK targets, release/loss settled drift 0 rad, 7/7 drives
 OFF at exit). Seven targeted API/Core tests PASS. Changes are confined to
 test fixtures and documentation; no runtime source was modified.
+
+## Stage 4 — upstream recovery review (2026-12-03)
+
+Official public refs verified on the review date:
+- agx_arm_ros ros2: 747d0722074d4cebc095d8d44f3ef68d2023ba6f,
+  committed 2026-11-19; previous installed source revision 5051114.
+- pyAgxArm master: d90e234ba8e408cfa964b38aa9120b3131fc9f85,
+  committed 2026-10-15; already the revision used locally.
+- The ROS repository had one public branch, no tags/releases, and no open
+  pull request addressing recovery re-enable. The related pyAgxArm issue
+  #70 asks about this behavior, but no supported resolution was found.
+
+Official commit 747d072 clears enable_flag at the start of a requested
+DISABLE, even when confirmation is uncertain. It does not remove automatic
+ENABLE after loss/recovery when the driver remembers a prior ENABLE.
+The official README describes recovery re-enable, while auto_enable only
+controls startup and control_enabled gates motion commands.
+
+Reproduced the stage 3 fault experiment in a private NVMe review using
+the exact latest official ROS node and SDK source. Verified imported
+driver source SHA-256 c6ccd237a2cbe3cb736d8128cce630ddd93ce78ea569c3cd74cd7a1cb9390d9e.
+Existing mock MoveIt/JTC composition remained unchanged; only the
+test fixture's expected vendor source hash and module import paths were
+adapted to select the clean upstream checkout. No system package update.
+
+Results:
+- Independent HOLD with continuing mock JTC targets passed; settled
+  virtual feedback drift 0 rad, all seven drives remained ON.
+- After prior ENABLE, simulated feedback and drive power loss, the stock
+  driver emitted one additional ENABLE frame after recovery without a
+  new operator command, despite auto_enable=false and the closed gate.
+  All seven virtual drives became ON.
+- After an explicit confirmed DISABLE, repeating loss/recovery left all
+  seven virtual drives OFF and emitted no additional ENABLE frame.
+- Virtual frame receipt: two ENABLE frames (one explicit, one automatic),
+  one DISABLE, fifteen complete move_j targets, zero unexpected frames.
+  Final virtual drives OFF, physical CAN TX 132 -> 132.
+- The lab test PASS means the defect was reproduced, NOT that the
+  no-unrequested-enable requirement passed.
+
+No official parameter disabling recovery re-enable was found in the
+reviewed source and documented parameters. An experimental vendor source
+change was not made or tested. Both private upstream source checkouts
+remained clean. No operational services, physical CAN or drive states
+were changed. Physical commissioning remains BLOCKED.
+
+Upstream references:
+https://github.com/agilexrobotics/agx_arm_ros/commit/747d0722074d4cebc095d8d44f3ef68d2023ba6f
+https://github.com/agilexrobotics/agx_arm_ros/blob/747d0722074d4cebc095d8d44f3ef68d2023ba6f/README_EN.md
+https://github.com/agilexrobotics/pyAgxArm/issues/70
+
+Next gate: obtain an official supported recovery policy/correction from
+AgileX for fresh operator authorization after communication/power loss,
+with independent safety review and verified feedback. Do not mask the
+behavior in WebGUI, infer safety from the motion gate, or automatically
+disable a gravity-loaded physical arm. Keep the existing vendor-first
+architecture and the current physical acceptance prohibition.
