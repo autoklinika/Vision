@@ -7,7 +7,7 @@ from vision_modules.ecu_library_backend import ECULibraryService
 from vision_runtime import VisionRuntimeCoordinator
 from .inspection import InspectionOwner, InspectionRejected
 from .draft_editor import DraftEditor, DraftConflict, EDITOR_LOCK_TIMEOUT
-from .servo_input import velocity
+from .servo_input import velocity, valid_drive, valid_drive_intent
 
 
 class CoreHost:
@@ -20,10 +20,13 @@ class CoreHost:
     Neither attachment nor cleanup is exposed by the private read protocol.
     """
 
-    def __init__(self, library_root, *, composition=None, session_root=None, diagnostics=None, catalog_dir=None, simulation_twist=None):
+    def __init__(self, library_root, *, composition=None, session_root=None, diagnostics=None, catalog_dir=None, simulation_twist=None, simulation_drive=None):
         if simulation_twist is not None and (not callable(simulation_twist) or composition is not None or session_root is not None):
             raise ValueError("simulation input requires an isolated, inspection-free fixture")
+        if simulation_drive is not None and (simulation_twist is None or not callable(simulation_drive)):
+            raise ValueError("drive services require the isolated simulation fixture")
         self._simulation_twist = simulation_twist
+        self._simulation_drive = simulation_drive
         self.library = ECULibraryService(library_root, catalog_dir=catalog_dir)
         self._reader = StationOwner(self.library)
         self.library_reader = self._reader.library_reader
@@ -69,9 +72,12 @@ class CoreHost:
         return report
 
     def simulation_servo_report(self):
+        drive = self._simulation_drive(None) if self._simulation_drive is not None else None
+        if self._simulation_drive is not None and not valid_drive(drive):
+            raise ReportUnavailable()
         return {"schema": "vision.api.simulation-servo.v1", "source": "STATION",
                 "instanceId": self.station_report()["instanceId"],
-                "available": self._simulation_twist is not None}
+                "available": self._simulation_twist is not None, "drive": drive}
 
     def simulation_servo_input(self, intent):
         if not self._lifecycle_lock.acquire(blocking=False):
@@ -83,9 +89,30 @@ class CoreHost:
             if self._runtime is not None or self._inspection.owned_id is not None:
                 raise ReportUnavailable()
             values = velocity(intent)
+            drive = report["drive"]
+            if any(values) and self._simulation_drive is not None and (
+                    drive is None or drive["gateAcknowledged"] is not True
+                    or drive["enabled"] != [True] * 7):
+                raise ReportUnavailable()
             # Publish exactly once. No retained command, retries, or custom watchdog.
             self._simulation_twist(values, intent["sentAt"])
             return report
+        finally:
+            self._lifecycle_lock.release()
+
+    def simulation_drive_command(self, intent):
+        if not self._lifecycle_lock.acquire(blocking=False):
+            raise ReportUnavailable()
+        try:
+            if not valid_drive_intent(intent):
+                raise ValueError("invalid drive intent")
+            if (self._simulation_drive is None or self._runtime is not None
+                    or self._inspection.owned_id is not None
+                    or intent["instanceId"] != self.station_report()["instanceId"]):
+                raise ReportUnavailable()
+            # The fixture delegates to the manufacturer's existing ROS services.
+            self._simulation_drive(intent["action"])
+            return self.simulation_servo_report()
         finally:
             self._lifecycle_lock.release()
 

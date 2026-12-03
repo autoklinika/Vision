@@ -676,5 +676,14 @@
   "Hold a motion key in simulation": "Przytrzymaj klawisz ruchu w symulacji",
   "Release the key to stop. MoveIt Servo owns the input timeout.": "Zwolnij klawisz, aby zatrzymać ruch. Timeout wejścia obsługuje MoveIt Servo.",
   "Simulation input only — no physical motion.": "Wyłącznie wejście symulacyjne — bez ruchu fizycznego.",
-  "Input unavailable — release the key and refocus.": "Wejście niedostępne — zwolnij klawisz i ponownie aktywuj obszar."
+  "Input unavailable — release the key and refocus.": "Wejście niedostępne — zwolnij klawisz i ponownie aktywuj obszar.",
+  "Vendor drive feedback": "Odczyt napędów producenta",
+  "Last vendor gate acknowledgement": "Ostatnie potwierdzenie bramki producenta",
+  "HOLD requested; check feedback. Not a safety-rated stop.": "Wysłano HOLD; sprawdź odczyt zwrotny. To nie jest certyfikowane zatrzymanie awaryjne.",
+  "Drive command outcome unknown — check feedback.": "Wynik polecenia napędów nieznany — sprawdź odczyt zwrotny.",
+  "ON": "WŁ.",
+  "OFF": "WYŁ.",
+  "Open": "Otwarta",
+  "Closed": "Zamknięta",
+  "Unknown": "Nieznany"
 }

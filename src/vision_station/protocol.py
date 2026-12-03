@@ -21,6 +21,8 @@ EDITOR_EXCHANGE_TIMEOUT = 30.0
 def exchange_timeout(operation):
     # Complete, bounded history verification is disk work. It gets its own
     # response deadline; request reception and operational exchanges stay short.
+    if operation == "simulation_drive_command":
+        return 12.0  # bounded lab service response; never retry an uncertain command
     if operation == "draft_editor":
         return EDITOR_EXCHANGE_TIMEOUT
     if operation in ("library", "entry", "history"):

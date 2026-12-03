@@ -4,6 +4,7 @@ import process from 'node:process';
 import { log } from 'node:console';
 import { readFileSync, appendFileSync } from 'node:fs';
 import { firefox } from 'playwright';
+import { expect } from '@playwright/test';
 const { url, password, marker } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await firefox.launch({ headless: true });
@@ -19,6 +20,18 @@ try {
   await page.getByRole('dialog',{name:'Navigation',exact:true}).getByRole('button',{name:'NERO',exact:true}).click();
   await page.getByRole('heading',{name:'NERO MANUAL — simulation',exact:true}).waitFor();
   const focus=page.getByRole('button',{name:'Focus keyboard input',exact:true});
+  const drives=page.getByTestId('simulation-drives');
+  const gate=page.getByTestId('simulation-gate');
+  const enable=page.getByRole('button',{name:'ENABLE',exact:true});
+  await drives.waitFor();
+  assert.match(await drives.innerText(),/J1: OFF.*J7: OFF/);
+  assert.match(await gate.innerText(),/Closed/);
+  assert.equal(await focus.isDisabled(),true);
+  await enable.click();
+  await expect(drives).toHaveText(/J1: ON.*J7: ON/,{timeout:12000});
+  await expect(gate).toHaveText(/Open/);
+  assert.equal(await focus.isEnabled(),true);
+
   await focus.click();
   const surface=page.getByRole('group',{name:'Hold a motion key in simulation',exact:true});
   assert.equal(await surface.evaluate(el=>el.ownerDocument.activeElement===el),true);
@@ -35,5 +48,15 @@ try {
   block=true;await page.waitForTimeout(500);await page.keyboard.up('PageUp');
   await page.waitForTimeout(850);mark('loss_settled');
   await page.waitForTimeout(850);mark('loss_end');await page.waitForTimeout(150);
-  log('Real WebGUI: release and interrupted input completed');
+  block=false;
+  await page.getByRole('button',{name:'HOLD',exact:true}).click();
+  await expect(gate).toHaveText(/Closed/,{timeout:12000});
+  assert.match(await drives.innerText(),/J1: ON.*J7: ON/);
+  assert.equal(await focus.isDisabled(),true);
+  await page.waitForTimeout(850);mark('hold_settled');
+  await page.waitForTimeout(850);mark('hold_end');
+  await page.getByRole('button',{name:'DISABLE',exact:true}).click();
+  await expect(drives).toHaveText(/J1: OFF.*J7: OFF/,{timeout:12000});
+  assert.equal(await focus.isDisabled(),true);
+  log('Real WebGUI: vendor ENABLE / HOLD / DISABLE and release/loss completed');
 } finally { await browser.close(); }

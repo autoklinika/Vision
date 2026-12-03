@@ -121,11 +121,17 @@ export function previewDraftAsset(args:Record<string,string>):Promise<DraftResul
   return editorRequest('asset_preview',args,isDraftAssetPreview);
 }
 
-export type SimulationServoReport = Readonly<{schema: 'vision.api.simulation-servo.v1'; source: 'STATION'; instanceId: string; available: boolean}>;
+export type SimulationDrive = Readonly<{enabled: (boolean|null)[]; gateAcknowledged: boolean|null}>;
+export type SimulationDriveAction = 'ENABLE'|'HOLD'|'DISABLE';
+export type SimulationServoReport = Readonly<{schema: 'vision.api.simulation-servo.v1'; source: 'STATION'; instanceId: string; available: boolean; drive: SimulationDrive|null}>;
 function isSimulationServoReport(value: unknown): value is SimulationServoReport {
-  return record(value, ['schema','source','instanceId','available']) && value.schema === 'vision.api.simulation-servo.v1'
+  return record(value, ['schema','source','instanceId','available','drive']) && value.schema === 'vision.api.simulation-servo.v1'
     && value.source === 'STATION' && typeof value.instanceId === 'string' && /^[a-f0-9]{32}$/.test(value.instanceId)
-    && typeof value.available === 'boolean';
+    && typeof value.available === 'boolean'
+    && (value.drive === null || (record(value.drive,['enabled','gateAcknowledged'])
+      && Array.isArray(value.drive.enabled) && value.drive.enabled.length===7
+      && value.drive.enabled.every(x=>x===null||typeof x==='boolean')
+      && (value.drive.gateAcknowledged===null||typeof value.drive.gateAcknowledged==='boolean')));
 }
 export function readSimulationServo(): Promise<StationResult<SimulationServoReport>> {
   return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport);
@@ -133,4 +139,9 @@ export function readSimulationServo(): Promise<StationResult<SimulationServoRepo
 export function sendSimulationServo(instanceId: string, key: string | null, linearMmS: number, angularDegS: number): Promise<StationResult<SimulationServoReport>> {
   return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport,
     JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+}
+
+export function commandSimulationDrive(instanceId:string, action:SimulationDriveAction): Promise<StationResult<SimulationServoReport>> {
+  return request<SimulationServoReport, never>('/api/v1/simulation/drive', isSimulationServoReport,
+    JSON.stringify({instanceId,action,sentAt:Date.now()}),undefined,512,12500);
 }

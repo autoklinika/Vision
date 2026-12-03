@@ -83,6 +83,83 @@ class SimulationServoTests(unittest.TestCase):
             publish.assert_called_once()
             self.assertEqual(publish.call_args.args[0], (0., 0., .005, 0., 0., 0.))
 
+    def test_drive_fixture_admits_only_current_intent_and_feedback(self):
+        with tempfile.TemporaryDirectory() as root:
+            publish = Mock()
+            state = {"enabled":[False]*7, "gateAcknowledged":False}
+            def service(action):
+                if action == "ENABLE":
+                    state.update(enabled=[True]*7, gateAcknowledged=True)
+                elif action == "HOLD":
+                    state.update(gateAcknowledged=False)
+                elif action == "DISABLE":
+                    state.update(enabled=[False]*7, gateAcknowledged=False)
+                return dict(state)
+            vendor = Mock(side_effect=service)
+            host = CoreHost(Path(root)/"library", simulation_twist=publish, simulation_drive=vendor)
+            instance = host.station_report()["instanceId"]
+            def command(action, **changes):
+                return host.simulation_drive_command({"instanceId":instance, "action":action,
+                    "sentAt":time.time_ns()//1_000_000, **changes})
+            with self.assertRaises(ReportUnavailable):
+                host.simulation_servo_input(self.intent(instanceId=instance))
+            with self.assertRaises(ValueError):
+                command("RESET")
+            with self.assertRaises(ValueError):
+                command("ENABLE", sentAt=1)
+            with self.assertRaises(ReportUnavailable):
+                host.simulation_drive_command({"instanceId":"b"*32,"action":"ENABLE","sentAt":time.time_ns()//1_000_000})
+            self.assertEqual(command("ENABLE")["drive"]["enabled"], [True]*7)
+            host.simulation_servo_input(self.intent(instanceId=instance))
+            publish.assert_called_once()
+            state["enabled"]=[True]*6+[None]
+            with self.assertRaises(ReportUnavailable):
+                host.simulation_servo_input(self.intent(instanceId=instance))
+            state["enabled"]=[True]*7
+            self.assertFalse(command("HOLD")["drive"]["gateAcknowledged"])
+            with self.assertRaises(ReportUnavailable):
+                host.simulation_servo_input(self.intent(instanceId=instance))
+            self.assertEqual(command("DISABLE")["drive"]["enabled"], [False]*7)
+            self.assertEqual([x.args[0] for x in vendor.call_args_list if x.args[0] is not None],
+                             ["ENABLE","HOLD","DISABLE"])
+            publish.assert_called_once()
+
+    def test_drive_endpoint_default_denied_and_role_checked(self):
+        fixture = test_station.StationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        drive = Mock(return_value={"enabled":[False]*7, "gateAcknowledged":False})
+        host = CoreHost(fixture.root/"sim-library", simulation_twist=Mock(), simulation_drive=drive)
+        with CoreServer(fixture.root/"ipc"/"core.sock", host) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                owner=RemoteStationOwner(fixture.root/"ipc"/"core.sock")
+                instance=owner.station_report()["instanceId"]
+                path="/api/v1/simulation/drive"
+                def post(cookie=None, headers=HEADERS, **changes):
+                    return fixture.request(path, method="POST", cookie=cookie, headers=headers,
+                        value={"instanceId":instance,"action":"DISABLE","sentAt":time.time_ns()//1_000_000,**changes})
+                _,reader=fixture.login()
+                self.assertEqual(post(reader)["status"],405)
+                provision_account(fixture.accounts,"simoperator",fixture.password,role="operator")
+                fixture.app=StationApplication(identity=IdentityStore(fixture.accounts),owner=owner,
+                    dist_root=fixture.dist,origins=["http://127.0.0.1:18490"],simulation_servo=True)
+                _,reader=fixture.login()
+                self.assertEqual(post()["status"],401)
+                self.assertEqual(post(reader)["status"],403)
+                login=fixture.request("/api/v1/auth/login",method="POST",headers=HEADERS,
+                    value={"username":"simoperator","password":fixture.password})
+                cookie=login["headers"]["Set-Cookie"].split(";")[0]
+                self.assertEqual(post(cookie, headers={**HEADERS,"REMOTE_ADDR":"192.0.2.1"})["status"],403)
+                self.assertEqual(post(cookie, headers={**HEADERS,"HTTP_ORIGIN":"https://other.example"})["status"],403)
+                drive.assert_not_called()
+                self.assertEqual(post(cookie)["status"],200)
+                self.assertEqual([x.args[0] for x in drive.call_args_list if x.args[0] is not None],["DISABLE"])
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_authenticated_loopback_api_to_real_core_socket(self):
         fixture = test_station.StationTests()
         fixture.setUp()

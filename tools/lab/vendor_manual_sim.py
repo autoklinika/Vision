@@ -1,6 +1,6 @@
 """End-to-end simulation acceptance: actual WebGUI/Core/socket/HTTP -> vendor Servo.
-Run in a dedicated localhost ROS domain with only the AgileX mock demo.
-Never starts the physical driver or uses CAN. The working directory must be disposable.
+Run in a dedicated localhost ROS domain with the AgileX mock demo and VirtualBus.
+Never starts a physical CAN connection. The working directory must be disposable.
 """
 import os,subprocess,time,signal,json,socket,sys,tempfile,threading,secrets
 from pathlib import Path
@@ -17,6 +17,8 @@ from rclpy.qos import QoSProfile,DurabilityPolicy
 from rclpy.action import ActionClient
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
+from std_srvs.srv import SetBool, Empty
+from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import TwistStamped
 from trajectory_msgs.msg import JointTrajectory,JointTrajectoryPoint
 from controller_manager_msgs.srv import ListControllers,ListHardwareComponents
@@ -41,10 +43,39 @@ ctx=Context();rclpy.init(args=[],context=ctx,domain_id=229)
 node=rclpy.create_node("vision_vendor_manual_sim_test",context=ctx,start_parameter_services=False)
 ex=SingleThreadedExecutor(context=ctx);ex.add_node(node)
 latest=None;model=None;statuses={};traj_count=0;children=[];logs=[]
+feedback=None;motors=None;gate_ack=None;drive_calls=[]
 http=None;core=None;core_thread=None;http_thread=None;private=None;browser=None;published=[]
 def state(msg):
     global latest
     latest=msg
+def real_feedback(msg):
+    global feedback
+    feedback=(time.monotonic(),msg)
+def motor_feedback(msg):
+    global motors
+    # Use named vendor diagnostics, not the SDK command return or synthetic UI data.
+    by_name={row.name:row for row in msg.status}
+    values=[]
+    for i in range(1,8):
+        row=by_name.get(f"joint{i}")
+        value=None if row is None or row.level not in (0, b"\x00") else dict((x.key,x.value) for x in row.values).get("enabled")
+        values.append(True if value=="true" else False if value=="false" else None)
+    if motors is None:
+        print("FIRST VENDOR DIAGNOSTICS",[(r.name,r.hardware_id,r.level,r.message,dict((x.key,x.value) for x in r.values).get("enabled")) for r in msg.status],flush=True)
+    motors=(time.monotonic(),values)
+def drive_read():
+    sample=motors
+    enabled=sample[1].copy() if sample is not None and time.monotonic()-sample[0]<=.5 else [None]*7
+    return {"enabled":enabled,"gateAcknowledged":gate_ack}
+def feedback_pose():
+    sample=feedback
+    if sample is None or time.monotonic()-sample[0]>.5:
+        raise RuntimeError("Vendor joint feedback unavailable")
+    msg=sample[1]
+    d=dict(zip(msg.name,msg.position))
+    return [d[f"joint{i}"] for i in range(1,8)]
+def diff(a,b):
+    return max(abs(x-y) for x,y in zip(a,b))
 def desc(msg):
     global model
     model=msg.data
@@ -82,12 +113,27 @@ result={"status":"FAIL","physicalExecutionAllowed":False,"canTxBefore":tx_before
 try:
     spin(1.0)
     assert all(n=="vision_vendor_manual_sim_test" for n,_ in node.get_node_names_and_namespaces()),"test domain not empty"
-    # Launch only the existing AgileX mock demo, never start_single_agx_arm.
+    # Vendor ROS driver and SDK run in a separate process with process-local
+    # VirtualBus and an AF_CAN-denying audit hook. No physical driver launch.
+    node.create_subscription(JointState,"/feedback/joint_states",real_feedback,1)
+    node.create_subscription(DiagnosticArray,"/feedback/motor_status",motor_feedback,10)
+    driver=spawn([sys.executable,"-B",str(ROOT/"tools/lab/vendor_virtual_agilex.py")],"virtual-driver.log")
+    enable_service=node.create_client(SetBool,"/enable_agx_arm")
+    gate_service=node.create_client(SetBool,"/control_enable")
+    stop_service=node.create_client(Empty,"/emergency_stop")
+    assert wait_for(lambda:feedback is not None and drive_read()["enabled"]==[False]*7
+                    and enable_service.service_is_ready() and gate_service.service_is_ready()
+                    and stop_service.service_is_ready(),12),"Vendor virtual feedback unavailable"
+    assert call(gate_service,SetBool.Request(data=False)).success
+    gate_ack=False
+    result["startupDriveFeedback"]=drive_read()
+    print("VENDOR VIRTUAL FEEDBACK; ALL DRIVES DISABLED",flush=True)
+    # Use the vendor mock demo's standard follow path.
     node.create_subscription(JointState,"/control/joint_states",state,1)
     node.create_subscription(String,"/robot_description",desc,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
     client=node.create_client(ListControllers,"/controller_manager/list_controllers")
     hw=node.create_client(ListHardwareComponents,"/controller_manager/list_hardware_components")
-    spawn(["ros2","launch","agx_arm_moveit","demo.launch.py","arm_type:=nero","effector_type:=none","follow:=false","use_rviz:=false","db:=false"],"stock-demo.log")
+    spawn(["ros2","launch","agx_arm_moveit","demo.launch.py","arm_type:=nero","effector_type:=none","follow:=true","use_rviz:=false","db:=false"],"stock-demo.log")
     assert wait_for(lambda:client.service_is_ready() and hw.service_is_ready() and latest is not None and model,20)
     hardware=call(hw,ListHardwareComponents.Request()).component
     assert hardware and all(x.plugin_name=="mock_components/GenericSystem" and x.state.label=="active" for x in hardware)
@@ -100,13 +146,14 @@ try:
     assert ac.wait_for_server(timeout_sec=5)
     goal=FollowJointTrajectory.Goal()
     goal.trajectory.joint_names=[f"joint{i}" for i in range(1,8)]
-    point=JointTrajectoryPoint(positions=[.2,.6,.1,1.,.1,-.3,.2],time_from_start=Duration(sec=3))
+    point=JointTrajectoryPoint(positions=feedback_pose(),time_from_start=Duration(sec=3))
     goal.trajectory.points=[point]
     f=ac.send_goal_async(goal);ex.spin_until_future_complete(f,timeout_sec=3)
     assert f.done() and f.result().accepted
     f=f.result().get_result_async();ex.spin_until_future_complete(f,timeout_sec=8)
     assert f.done() and f.result().result.error_code==0
-    spin(.4);start_pose=pose()
+    spin(.4);start_pose=feedback_pose()
+    assert diff(pose(),start_pose)<1e-5 and drive_read()["enabled"]==[False]*7
     print("MOCK START POSE READY",flush=True)
     # Same official NERO model, standard Servo interface, standard JTC.
     cfg=(MoveItConfigsBuilder("agx_arm",package_name="agx_arm_moveit")
@@ -117,7 +164,7 @@ try:
     params={**cfg.robot_description,**cfg.robot_description_semantic,**cfg.robot_description_kinematics,**cfg.joint_limits}
     params["moveit_servo"]={"move_group_name":"arm","command_in_type":"speed_units",
       "publish_period":.02,"incoming_command_timeout":.15,
-      "joint_topic":"/control/joint_states","command_out_topic":"/arm_controller/joint_trajectory",
+      "joint_topic":"/feedback/joint_states","command_out_topic":"/arm_controller/joint_trajectory",
       "cartesian_command_in_topic":"/servo_node/delta_twist_cmds","status_topic":"/servo_node/status",
       "command_out_type":"trajectory_msgs/JointTrajectory","publish_joint_positions":True,
       "publish_joint_velocities":True,"publish_joint_accelerations":False,"use_smoothing":False,
@@ -153,13 +200,67 @@ try:
         m.twist.angular.x,m.twist.angular.y,m.twist.angular.z=values[3:]
         pub.publish(m)
         published.append((sent_at,values))
+    # Core's existing request workers call manufacturer services; the existing
+    # fixture executor receives ROS responses and diagnostic samples.
+    def service(cli,req,timeout=4.):
+        if not cli.service_is_ready():
+            raise RuntimeError("Vendor service unavailable")
+        future=cli.call_async(req)
+        done=threading.Event()
+        future.add_done_callback(lambda _:done.set())
+        if not done.wait(timeout):
+            raise RuntimeError("Vendor service outcome unknown; no retry")
+        return future.result()
+    def set_gate(value):
+        global gate_ack
+        gate_ack=None
+        response=service(gate_service,SetBool.Request(data=value))
+        if not response.success:
+            raise RuntimeError("Vendor rejected gate request")
+        gate_ack=value
+    def wait_drives(value):
+        deadline=time.monotonic()+1.5
+        while time.monotonic()<deadline:
+            if drive_read()["enabled"]==[value]*7:
+                return
+            time.sleep(.025)
+        raise RuntimeError("Seven drive states not confirmed by vendor feedback")
+    def drive_command(action):
+        if action is None:
+            return drive_read()
+        if action=="ENABLE":
+            if drive_read()!={"enabled":[False]*7,"gateAcknowledged":False}:
+                raise RuntimeError("Enable requires confirmed disabled drives and closed gate")
+            if diff(feedback_pose(),pose())>=.001 or not statuses.get("0",0):
+                raise RuntimeError("Vendor JTC and joint feedback not synchronized")
+            response=service(enable_service,SetBool.Request(data=True))
+            if not response.success:
+                raise RuntimeError("Vendor enable failed")
+            wait_drives(True)
+            set_gate(True)
+        elif action=="HOLD":
+            set_gate(False)
+            service(stop_service,Empty.Request())
+            # Empty has no result. Only gate acknowledgement and later
+            # observed feedback are reported; no claimed HOLD confirmation.
+        elif action=="DISABLE":
+            set_gate(False)
+            response=service(enable_service,SetBool.Request(data=False))
+            if not response.success:
+                raise RuntimeError("Vendor disable failed")
+            wait_drives(False)
+        else:
+            raise ValueError("Unknown action")
+        value=drive_read()
+        drive_calls.append({"action":action,"feedback":value})
+        return value
     private=tempfile.TemporaryDirectory(prefix="vm-",dir=os.environ["VISION_SIM_TMP"])
     root=Path(private.name)
     accounts=root/"accounts.json"
     password=secrets.token_urlsafe(32)
     provision_account(accounts,"simoperator",password,role="operator")
     core=CoreServer(root/"ipc/core.sock",host_factory=lambda:CoreHost(
-        root/"library",diagnostics=lambda:(),simulation_twist=publish))
+        root/"library",diagnostics=lambda:(),simulation_twist=publish,simulation_drive=drive_command))
     core_thread=threading.Thread(target=core.serve_forever,daemon=True);core_thread.start()
     owner=RemoteStationOwner(root/"ipc/core.sock")
     # Bind an unused local port using a short-lived listener probe.
@@ -185,13 +286,13 @@ try:
             for line in marker.read_text().splitlines():
                 phase=json.loads(line)
                 if phase["name"] not in snapshots:
-                    snapshots[phase["name"]]=(pose(),len(published),traj_count)
+                    snapshots[phase["name"]]=(feedback_pose(),len(published),traj_count)
     assert browser.poll()==0, "Browser failed or timed out; see browser-test.log"
     if marker.exists():
         for line in marker.read_text().splitlines():
             phase=json.loads(line)
             if phase["name"] not in snapshots:
-                snapshots[phase["name"]]=(pose(),len(published),traj_count)
+                snapshots[phase["name"]]=(feedback_pose(),len(published),traj_count)
     def delta(a,b):
         return max(abs(x-y) for x,y in zip(snapshots[a][0],snapshots[b][0]))
     def inputs(a,b):
@@ -211,6 +312,14 @@ try:
     assert len(loss_inputs)>=3 and result["lossZeros"]==0, "loss test did not isolate Servo timeout"
     assert release_motion>1e-5 and loss_motion>1e-5, "no observed mock movement"
     assert release_drift<.001 and loss_drift<.001, "mock did not settle"
+    assert [row["action"] for row in drive_calls]==["ENABLE","HOLD","DISABLE"],drive_calls
+    assert drive_calls[0]["feedback"]=={"enabled":[True]*7,"gateAcknowledged":True}
+    assert drive_calls[1]["feedback"]=={"enabled":[True]*7,"gateAcknowledged":False}
+    assert drive_calls[2]["feedback"]=={"enabled":[False]*7,"gateAcknowledged":False}
+    hold_drift=delta("hold_settled","hold_end")
+    assert hold_drift<.001, "Vendor feedback did not settle after HOLD request"
+    result.update({"vendorServices":drive_calls,"holdSettledDriftRad":hold_drift,
+        "feedbackVsJtcRad":diff(feedback_pose(),pose()),"finalDriveFeedback":drive_read()})
     result["status"]="PASS"
 except BaseException as e:
     result["error"]=str(e) or type(e).__name__
@@ -239,6 +348,16 @@ finally:
     ex.shutdown();node.destroy_node();rclpy.shutdown(context=ctx)
     result["canTxAfter"]=int(Path("/sys/class/net/can0/statistics/tx_packets").read_text())
     assert result["canTxBefore"]==result["canTxAfter"]
+    receipt=Path("virtual-driver-result.json")
+    if receipt.exists():
+        plant=json.loads(receipt.read_text())
+        result["virtualPlant"]=plant
+        if not (plant["error"] is None and plant["counts"]["enable"]>=1 and plant["counts"]["disable"]>=1
+                and plant["counts"]["move_j"]>0 and not plant["finalVirtualDrivesEnabled"]
+                and plant["physicalCanTxBefore"]==plant["physicalCanTxAfter"]==tx_before):
+            result["status"]="FAIL";result.setdefault("error","Virtual plant verification failed")
+    else:
+        result["status"]="FAIL";result.setdefault("error","Missing virtual plant receipt")
     Path("vendor-manual-result.json").write_text(json.dumps(result,indent=2)+"\n")
     print("RESULT",json.dumps(result),flush=True)
 if result["status"]!="PASS":sys.exit(1)

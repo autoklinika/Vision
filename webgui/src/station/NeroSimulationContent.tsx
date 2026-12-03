@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Input, Field } from '@fluentui/react-components';
 import { useTranslation } from '../i18n/LanguageProvider';
 import type { StationPresentation } from './client';
-import { readSimulationServo, sendSimulationServo } from './transport';
+import { readSimulationServo, sendSimulationServo, commandSimulationDrive, type SimulationServoReport, type SimulationDriveAction } from './transport';
 
 const keys = new Set(['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','PageUp','PageDown','KeyE','KeyQ','KeyF','KeyR','KeyG','KeyT']);
 
@@ -12,24 +12,47 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
   const instance = station.report.instanceId;
   const allowed = active && !station.accountBusy && station.identity.role === 'operator'
     && station.report.coreConnection === 'CONNECTED' && station.report.state === 'NO_ACTIVE_SESSION';
-  const [capability,setCapability] = useState<string | null>(null);
+  const [capability,setCapability] = useState<SimulationServoReport | null>(null);
+  const [busy,setBusy] = useState(false);
   const [linear,setLinear] = useState('5');
   const [angular,setAngular] = useState('2');
   const [notice,setNotice] = useState('');
   const surface = useRef<HTMLDivElement>(null);
   const input = useRef<{key:string|null; timer:number|null; pending:boolean; zero:boolean; stopped:boolean}>({key:null,timer:null,pending:false,zero:false,stopped:true});
   useEffect(() => {
-    if (!allowed) return;
-    let live = true;
-    void readSimulationServo().then(result => {
-      if (live) setCapability(result.status === 'AVAILABLE' && result.report.available && result.report.instanceId === instance ? instance : null);
-    });
-    return () => {live=false;};
-  },[allowed,instance]);
-  const ready = allowed && capability === instance;
+    if (!allowed || busy) return;
+    let live = true, pending = false;
+    async function refresh() {
+      if (!live || pending) return;
+      pending=true;
+      try {
+        const result=await readSimulationServo();
+        if (live) setCapability(result.status==='AVAILABLE' && result.report.available && result.report.instanceId===instance ? result.report : null);
+      } finally {pending=false;}
+    }
+    void refresh();
+    const timer=window.setInterval(()=>{void refresh();},500);
+    return () => {live=false;window.clearInterval(timer);};
+  },[allowed,instance,busy]);
+  const ready = allowed && capability?.instanceId === instance && capability.available;
+  const drive = capability?.drive ?? null;
+  const movementReady = ready && !busy && (drive===null || drive.gateAcknowledged===true && drive.enabled.every(v=>v===true));
+  async function driveCommand(action:SimulationDriveAction) {
+    if (!ready || busy || drive===null) return;
+    setBusy(true);setNotice('');
+    const result=await commandSimulationDrive(instance,action);
+    if (result.status==='AVAILABLE' && result.report.instanceId===instance) {
+      setCapability(result.report);
+      setNotice(action==='HOLD' ? 'HOLD requested; check feedback. Not a safety-rated stop.' : '');
+    } else {
+      setCapability({...capability!,drive:{enabled:Array(7).fill(null),gateAcknowledged:null}});
+      setNotice('Drive command outcome unknown — check feedback.');
+    }
+    setBusy(false);
+  }
   const speedValid = Number(linear)>=1 && Number(linear)<=5 && Number(angular)>=1 && Number(angular)<=2;
   useEffect(() => {
-    if (!ready || !speedValid) return;
+    if (!movementReady || !speedValid) return;
     const state = input.current;
     state.stopped=false;
     const send = (key:string|null) => {
@@ -80,15 +103,24 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
       window.removeEventListener('blur',loseFocus);window.removeEventListener('pagehide',loseFocus);
       document.removeEventListener('visibilitychange',visibility);
     };
-  },[ready,speedValid,instance,linear,angular]);
+  },[movementReady,speedValid,instance,linear,angular]);
   if (!ready) return <>{children}</>;
   return <section aria-label={t('NERO MANUAL — simulation')}>
     <h2>{t('NERO MANUAL — simulation')}</h2>
     <p>{t('Mock robot only. Physical drives are not connected to this control path.')}</p>
+    {drive!==null && <div>
+      <p data-testid="simulation-drives">{t('Vendor drive feedback')}: {drive.enabled.map((v,i)=>'J'+(i+1)+': '+t(v===true?'ON':v===false?'OFF':'Unknown')).join(' · ')}</p>
+      <p data-testid="simulation-gate">{t('Last vendor gate acknowledgement')}: {t(drive.gateAcknowledged===true?'Open':drive.gateAcknowledged===false?'Closed':'Unknown')}</p>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <Button appearance="primary" disabled={busy || drive.gateAcknowledged!==false || !drive.enabled.every(v=>v===false)} onClick={()=>{void driveCommand('ENABLE');}}>ENABLE</Button>
+        <Button disabled={busy} onClick={()=>{void driveCommand('HOLD');}}>HOLD</Button>
+        <Button disabled={busy} onClick={()=>{void driveCommand('DISABLE');}}>DISABLE</Button>
+      </div>
+    </div>}
     <Field label={t('Linear speed (mm/s)')}><Input type="number" min={1} max={5} value={linear} onChange={(_,d)=>setLinear(d.value)}/></Field>
     <Field label={t('Angular speed (°/s)')}><Input type="number" min={1} max={2} value={angular} onChange={(_,d)=>setAngular(d.value)}/></Field>
-    <Button disabled={!speedValid} onClick={()=>surface.current?.focus()}>{t('Focus keyboard input')}</Button>
-    <div ref={surface} tabIndex={speedValid ? 0 : -1} role="group" aria-label={t('Hold a motion key in simulation')} style={{padding:16,border:'1px solid currentColor',marginTop:12}}>
+    <Button disabled={!speedValid || !movementReady} onClick={()=>surface.current?.focus()}>{t('Focus keyboard input')}</Button>
+    <div ref={surface} tabIndex={speedValid && movementReady ? 0 : -1} role="group" aria-label={t('Hold a motion key in simulation')} style={{padding:16,border:'1px solid currentColor',marginTop:12}}>
       <strong>{t('Hold a motion key in simulation')}</strong>
       <p>X: ↑ / ↓ · Y: → / ← · Z: PageUp / PageDown</p>
       <p>RX: E / Q · RY: F / R · RZ: G / T</p>

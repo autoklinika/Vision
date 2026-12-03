@@ -13,6 +13,8 @@ KEYS = {
     "KeyG": (5, 1), "KeyT": (5, -1),
 }
 FIELDS = {"instanceId", "key", "linearMmS", "angularDegS", "sentAt"}
+DRIVE_FIELDS = {"instanceId", "action", "sentAt"}
+DRIVE_ACTIONS = ("ENABLE", "HOLD", "DISABLE")
 
 
 def velocity(intent, *, now_ms=None):
@@ -40,7 +42,21 @@ def velocity(intent, *, now_ms=None):
 
 
 def valid_report(value):
-    return (type(value) is dict and set(value) == {"schema", "source", "instanceId", "available"}
+    return (type(value) is dict and set(value) == {"schema", "source", "instanceId", "available", "drive"}
             and value["schema"] == "vision.api.simulation-servo.v1" and value["source"] == "STATION"
             and isinstance(value["instanceId"], str) and HEX32.fullmatch(value["instanceId"]) is not None
-            and type(value["available"]) is bool)
+            and type(value["available"]) is bool
+            and (value["drive"] is None or valid_drive(value["drive"])))
+
+def valid_drive(value):
+    return (type(value) is dict and set(value) == {"enabled", "gateAcknowledged"}
+            and type(value["enabled"]) is list and len(value["enabled"]) == 7
+            and all(x is None or type(x) is bool for x in value["enabled"])
+            and (value["gateAcknowledged"] is None or type(value["gateAcknowledged"]) is bool))
+
+
+def valid_drive_intent(value):
+    return (type(value) is dict and set(value) == DRIVE_FIELDS
+            and isinstance(value["instanceId"], str) and HEX32.fullmatch(value["instanceId"]) is not None
+            and value["action"] in DRIVE_ACTIONS and type(value["sentAt"]) is int
+            and 0 <= time.time_ns() // 1_000_000 - value["sentAt"] <= 1000)
