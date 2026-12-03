@@ -685,5 +685,11 @@
   "OFF": "WYŁ.",
   "Open": "Otwarta",
   "Closed": "Zamknięta",
-  "Unknown": "Nieznany"
+  "Unknown": "Nieznany",
+  "Enter simulation speeds within the displayed ranges (1–5 mm/s, 1–2 °/s).": "Wpisz prędkości z zakresu symulacji (1–5 mm/s, 1–2 °/s).",
+  "Reference frame: robot base (base_link)": "Układ odniesienia: podstawa robota (base_link)",
+  "Keyboard input unavailable": "Sterowanie klawiaturą niedostępne",
+  "Key held — input request only": "Klawisz wciśnięty — żądanie ruchu",
+  "Keyboard focused — ready for input": "Klawiatura aktywna — gotowa na polecenie",
+  "Axis": "Oś"
 }

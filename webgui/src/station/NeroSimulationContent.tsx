@@ -4,7 +4,15 @@ import { useTranslation } from '../i18n/LanguageProvider';
 import type { StationPresentation } from './client';
 import { readSimulationServo, sendSimulationServo, commandSimulationDrive, type SimulationServoReport, type SimulationDriveAction } from './transport';
 
-const keys = new Set(['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','PageUp','PageDown','KeyE','KeyQ','KeyF','KeyR','KeyG','KeyT']);
+const axes = [
+  {name:'X', positive:['ArrowUp','↑'], negative:['ArrowDown','↓']},
+  {name:'Y', positive:['ArrowRight','→'], negative:['ArrowLeft','←']},
+  {name:'Z', positive:['PageUp','PgUp'], negative:['PageDown','PgDn']},
+  {name:'RX', positive:['KeyE','E'], negative:['KeyQ','Q']},
+  {name:'RY', positive:['KeyF','F'], negative:['KeyR','R']},
+  {name:'RZ', positive:['KeyG','G'], negative:['KeyT','T']},
+] as const;
+const keys = new Set<string>(axes.flatMap(axis=>[axis.positive[0],axis.negative[0]]));
 
 /** A local simulation input panel, not a robot driver or physical commissioning UI. */
 export function NeroSimulationContent({station, active, children}: {station: StationPresentation; active: boolean; children: ReactNode}) {
@@ -17,6 +25,8 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
   const [linear,setLinear] = useState('5');
   const [angular,setAngular] = useState('2');
   const [notice,setNotice] = useState('');
+  const [heldKey,setHeldKey] = useState<string|null>(null);
+  const [focused,setFocused] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
   const input = useRef<{key:string|null; timer:number|null; pending:boolean; zero:boolean; stopped:boolean}>({key:null,timer:null,pending:false,zero:false,stopped:true});
   useEffect(() => {
@@ -72,7 +82,7 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
     };
     function stop(requestZero=true) {
       const wasMoving=state.key!==null;
-      state.key=null;
+      state.key=null;setHeldKey(null);
       if (state.timer!==null) {window.clearInterval(state.timer);state.timer=null;}
       if (requestZero && wasMoving) send(null);
     }
@@ -80,7 +90,7 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !keys.has(event.code) || event.target!==surface.current) return;
       event.preventDefault();
       if (event.repeat || state.key!==null || state.pending || state.zero || document.hidden) return;
-      state.stopped=false;state.key=event.code;setNotice('');
+      state.stopped=false;state.key=event.code;setHeldKey(event.code);setNotice('');
       send(event.code);
       state.timer=window.setInterval(()=>{if (state.key!==null) send(state.key);},50);
     }
@@ -105,7 +115,7 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
     };
   },[movementReady,speedValid,instance,linear,angular]);
   if (!ready) return <>{children}</>;
-  return <section aria-label={t('NERO MANUAL — simulation')}>
+  return <section className="nero-manual-panel" aria-label={t('NERO MANUAL — simulation')}>
     <h2>{t('NERO MANUAL — simulation')}</h2>
     <p>{t('Mock robot only. Physical drives are not connected to this control path.')}</p>
     {drive!==null && <div>
@@ -117,13 +127,27 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
         <Button disabled={busy} onClick={()=>{void driveCommand('DISABLE');}}>DISABLE</Button>
       </div>
     </div>}
-    <Field label={t('Linear speed (mm/s)')}><Input type="number" min={1} max={5} value={linear} onChange={(_,d)=>setLinear(d.value)}/></Field>
-    <Field label={t('Angular speed (°/s)')}><Input type="number" min={1} max={2} value={angular} onChange={(_,d)=>setAngular(d.value)}/></Field>
+    <div className="nero-manual-speeds">
+      <Field label={t('Linear speed (mm/s)')}><Input type="number" min={1} max={5} step={0.1} value={linear} disabled={heldKey!==null||busy} onChange={(_,d)=>setLinear(d.value)}/></Field>
+      <Field label={t('Angular speed (°/s)')}><Input type="number" min={1} max={2} step={0.1} value={angular} disabled={heldKey!==null||busy} onChange={(_,d)=>setAngular(d.value)}/></Field>
+    </div>
+    {!speedValid && <p role="alert">{t('Enter simulation speeds within the displayed ranges (1–5 mm/s, 1–2 °/s).')}</p>}
     <Button disabled={!speedValid || !movementReady} onClick={()=>surface.current?.focus()}>{t('Focus keyboard input')}</Button>
-    <div ref={surface} tabIndex={speedValid && movementReady ? 0 : -1} role="group" aria-label={t('Hold a motion key in simulation')} style={{padding:16,border:'1px solid currentColor',marginTop:12}}>
+    <div ref={surface} tabIndex={speedValid && movementReady ? 0 : -1} role="group"
+      aria-label={t('Hold a motion key in simulation')} className="nero-manual-keyboard"
+      data-focused={focused&&movementReady} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}>
       <strong>{t('Hold a motion key in simulation')}</strong>
-      <p>X: ↑ / ↓ · Y: → / ← · Z: PageUp / PageDown</p>
-      <p>RX: E / Q · RY: F / R · RZ: G / T</p>
+      <p>{t('Reference frame: robot base (base_link)')}</p>
+      <table className="nero-manual-keys">
+        <thead><tr><th scope="col">{t('Axis')}</th><th scope="col">−</th><th scope="col">+</th></tr></thead>
+        <tbody>{axes.map(axis=><tr key={axis.name}><th scope="row">{axis.name}</th>
+          {[axis.negative,axis.positive].map(([code,label])=><td key={code}>
+            <kbd data-input-key={code} data-held={heldKey===code}>{label}</kbd>
+          </td>)}
+        </tr>)}</tbody>
+      </table>
+      <p data-testid="simulation-keyboard-status">{!movementReady || !speedValid ? t('Keyboard input unavailable') :
+        heldKey!==null ? t('Key held — input request only') : focused ? t('Keyboard focused — ready for input') : t('Focus keyboard input')}</p>
       <p>{t('Release the key to stop. MoveIt Servo owns the input timeout.')}</p>
     </div>
     <p role="status">{t(notice || 'Simulation input only — no physical motion.')}</p>

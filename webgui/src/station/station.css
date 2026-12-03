@@ -15,3 +15,16 @@
 .password-message { min-height: 32px; }
 .settings-content .app-actions { flex-wrap: wrap; }
 @media (max-width: 500px) { .password-fields { grid-template-columns: 1fr; gap: 5px; } .password-fields input { margin-bottom: 9px; } }
+
+/* MANUAL: presentation only, no additional motion controls. */
+.nero-manual-panel { max-width: 760px; display: grid; gap: 12px; }
+.nero-manual-panel h2, .nero-manual-panel p { margin: 0; }
+.nero-manual-speeds { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; }
+.nero-manual-keyboard { border: 1px solid #8a8886; border-radius: 6px; padding: 16px; display: grid; gap: 10px; outline-offset: 3px; }
+.nero-manual-keyboard[data-focused="true"] { border-color: #0f6cbd; }
+.nero-manual-keyboard:focus-visible { outline: 2px solid #0f6cbd; }
+.nero-manual-keys { width: 100%; max-width: 420px; border-collapse: collapse; text-align: center; }
+.nero-manual-keys th, .nero-manual-keys td { padding: 5px 8px; border-bottom: 1px solid #edebe9; }
+.nero-manual-keys th:first-child { text-align: left; }
+.nero-manual-keys kbd { display: inline-block; font: inherit; min-width: 48px; padding: 3px 7px; border: 1px solid #c8c6c4; border-radius: 4px; background: #faf9f8; color: #242424; }
+.nero-manual-keys kbd[data-held="true"] { background: #0f6cbd; border-color: #0f6cbd; color: #fff; }

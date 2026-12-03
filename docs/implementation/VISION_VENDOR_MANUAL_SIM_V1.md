@@ -40,7 +40,7 @@ The first harness attempt rejected a too-long Unix socket path. Only the private
 
 ## Remaining work
 
-Physical commissioning is out of scope. Stage 2 has now integrated the manufacturer services and vendor ROS telemetry from an idealized VirtualBus. Remaining gates include preventing unrequested re-enable on feedback recovery, the complete calibrated station scene, and independently supervised hardware acceptance. This test has no real tool/payload, no OctoMap collision validation, no physical CAN and only one direction of real simulated movement (all twelve key mappings were unit tested). It is not a safety-rated stop or authorization to energize NERO.
+Physical commissioning is out of scope. Stage 2 has now integrated the manufacturer services and vendor ROS telemetry from an idealized VirtualBus. Remaining gates include preventing unrequested re-enable on feedback recovery, the complete calibrated station scene, and independently supervised hardware acceptance. The first acceptance had only one direction of observed simulated movement (all twelve key mappings were unit tested); Stage 5 below supersedes that coverage. The laboratory still has no real tool/payload, approved OctoMap collision validation, or physical CAN connection. It is not a safety-rated stop or authorization to energize NERO.
 
 ## Stage 2 — vendor drive services (2026-12-03)
 
@@ -262,3 +262,76 @@ with independent safety review and verified feedback. Do not mask the
 behavior in WebGUI, infer safety from the motion gate, or automatically
 disable a gravity-loaded physical arm. Keep the existing vendor-first
 architecture and the current physical acceptance prohibition.
+
+
+## Owner decision — deferred vendor recovery issue (2026-12-03)
+
+Open issue NERO-RECOVERY-01: automatic ENABLE after feedback/power recovery
+was reproduced with both the installed vendor driver and official upstream
+747d072. Owner decided to defer this issue and continue MANUAL development.
+
+The defect remains open, not accepted as safe or resolved. Physical
+commissioning remains BLOCKED until recovery behavior and the station
+geometry are separately accepted. No vendor patch, workaround, automatic
+DISABLE, or operational change is authorized by this deferral. Continue
+only the isolated simulation and operator-interface development.
+
+
+## Stage 5 — complete operator keyboard and speed matrix (2026-12-03)
+
+Scope remains simulated MANUAL only. The existing NERO panel now displays the
+base_link reference frame, six signed Cartesian axes, live held-key indication
+(distinct from observed movement), keyboard focus, and explicit speed validation.
+Linear and angular inputs are locked while a key is held or a drive request is
+in progress. No new Core motion code, production adapter, controller, trajectory
+relay, or vendor driver modification is introduced.
+
+| Axis | Negative | Positive |
+| --- | --- | --- |
+| X | Down | Up |
+| Y | Left | Right |
+| Z | PageDown | PageUp |
+| RX | Q | E |
+| RY | R | F |
+| RZ | T | G |
+
+Set `VISION_SIM_AXES=1` for the existing isolated E2E fixture. The real browser
+rejects a zero speed, declares 3 mm/s and 1.5 degrees/s, verifies the held-key UI
+and locked speed controls, then exercises each of the twelve directions. The
+fixture checks the actual published SI vector, at least one zero on release,
+the sign of TCP movement using the standard MoveIt `/compute_fk` service, and
+settled joint drift below 0.001 rad. It then repeats release/loss and manufacturer
+drive service tests. No separate kinematic implementation is introduced.
+
+First complete matrix acceptance: 12/12 directions, 501 standard trajectories,
+2056 Servo status samples with code 0, 0.0 rad settled joint drift for each axis,
+release, lost input, and HOLD in the settled state. All seven virtual drives
+returned OFF; physical CAN TX remained 132 -> 132. This is idealized VirtualBus
+feedback, not evidence of physical TCP accuracy or physical stopping distance.
+
+Resume regression on VENTUNO Q: API 191/191, Core 631/631, GUI 73/73,
+TypeScript, ESLint, station build and git diff check passed. The initial API
+run rejected an overlong temporary socket path (9 errors); the rerun used a
+short private NVMe temporary root and passed without modifying Core validation.
+
+Fresh build E2E repeat: 12/12 directions, 494 standard trajectories, 2072
+Servo status samples with code 0, release/loss/settled HOLD drift 0.0 rad,
+all seven virtual drives OFF at exit and physical CAN TX 132 -> 132. An initial
+launcher attempt used the unpatched Servo prefix and stopped before virtual
+ENABLE (zero virtual ENABLE frames); corrected the host-local prefix to the
+previously reviewed official #3529 backport. No readiness check was relaxed.
+
+The local isolated DEV worktree and private repeatable E2E launcher use the
+existing fixture, pinned browser cache, reviewed Servo, vendor workspace and
+process-local VirtualBus. The launcher is a host-local test entry point, not a
+new installed service or a persistent operator UI. Private host paths and logs
+are not shipped in the repository. No operational restart or actuator access.
+
+Legacy retirement: PR #81 includes 97989d1 (retire legacy MANUAL) and remains
+separate. A source scan of this branch and the cleaned PR #81 worktree found
+no retired MANUAL control module/route or relay. The existing station DEV
+preview remains read-only NERO diagnostics using the previous guarded
+manufacturer-facing diagnostics process; replacing that physical CAN owner
+requires separate supervised acceptance. Do not revive the deleted MANUAL path.
+Physical commissioning remains BLOCKED by NERO-RECOVERY-01 and the calibrated
+station scene; the deferred issue is not resolved by the keyboard tests.

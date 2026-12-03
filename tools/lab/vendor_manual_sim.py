@@ -358,7 +358,7 @@ try:
         f=Path("browser-test.log").open("w");logs.append(f)
         browser=subprocess.Popen(["node",str(script),str(auth)],cwd=ROOT/"webgui",
             stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
-        snapshots={};deadline=time.monotonic()+70
+        snapshots={};deadline=time.monotonic()+(115 if os.environ.get("VISION_SIM_AXES")=="1" else 70)
         while browser.poll() is None and time.monotonic()<deadline:
             spin(.04)
             if marker.exists():
@@ -376,6 +376,48 @@ try:
             return max(abs(x-y) for x,y in zip(snapshots[a][0],snapshots[b][0]))
         def inputs(a,b):
             return [v for _,v in published[snapshots[a][1]:snapshots[b][1]]]
+        if os.environ.get("VISION_SIM_AXES")=="1":
+            import math
+            from moveit_msgs.srv import GetPositionFK
+            from scipy.spatial.transform import Rotation
+            fk=node.create_client(GetPositionFK,"/compute_fk")
+            assert wait_for(fk.service_is_ready,5),"Vendor FK service unavailable"
+            def tcp(joints):
+                r=GetPositionFK.Request()
+                r.header.frame_id="base_link";r.fk_link_names=["tcp_link"]
+                r.robot_state.is_diff=True
+                r.robot_state.joint_state.name=[f"joint{i}" for i in range(1,8)]
+                r.robot_state.joint_state.position=list(joints)
+                response=call(fk,r)
+                assert response.error_code.val==1 and len(response.pose_stamped)==1
+                p=response.pose_stamped[0].pose
+                return [p.position.x,p.position.y,p.position.z],Rotation.from_quat([p.orientation.x,p.orientation.y,p.orientation.z,p.orientation.w])
+            axes=[("ArrowUp",0,1),("ArrowDown",0,-1),("ArrowRight",1,1),("ArrowLeft",1,-1),
+                ("PageUp",2,1),("PageDown",2,-1),("KeyE",3,1),("KeyQ",3,-1),
+                ("KeyF",4,1),("KeyR",4,-1),("KeyG",5,1),("KeyT",5,-1)]
+            result["keyboardAxes"]=[]
+            for key,axis,sign in axes:
+                start,settled,end=[f"axis_{key}_{phase}" for phase in ("start","settled","end")]
+                stream=inputs(start,end)
+                nonzero=[v for v in stream if any(v)]
+                expected=[0.]*6;expected[axis]=sign*(.003 if axis<3 else math.radians(1.5))
+                vector_ok=len(nonzero)>=3 and all(diff(v,expected)<1e-10 for v in nonzero)
+                zeros=sum(not any(v) for v in stream)
+                p0,r0=tcp(snapshots[start][0]);p1,r1=tcp(snapshots[settled][0])
+                linear=[(b-a)*1000 for a,b in zip(p0,p1)]
+                angular=(r1*r0.inv()).as_rotvec(degrees=True).tolist()
+                measured=(linear+angular)[axis]
+                drift=delta(settled,end)
+                summary={"key":key,"axis":axis,"direction":sign,"inputVectorCorrect":vector_ok,
+                    "inputSamples":len(nonzero),"releaseZeros":zeros,
+                    "signedTcpDisplacement":measured,"unit":"mm" if axis<3 else "deg",
+                    "settledJointDriftRad":drift,"directionObserved":measured*sign>.02}
+                result["keyboardAxes"].append(summary)
+                print("AXIS_RESULT",json.dumps(summary),flush=True)
+            result["keyboardAxesPassed"]=sum(r["inputVectorCorrect"] and r["releaseZeros"]>=1
+                and r["directionObserved"] and r["settledJointDriftRad"]<.001 for r in result["keyboardAxes"])
+            print("AXES_PASSED",result["keyboardAxesPassed"],flush=True)
+            assert result["keyboardAxesPassed"]==12,"Not all TCP directions passed"
         release_motion=delta("release_start","release_settled")
         release_drift=delta("release_settled","release_end")
         loss_motion=delta("loss_start","loss_settled")

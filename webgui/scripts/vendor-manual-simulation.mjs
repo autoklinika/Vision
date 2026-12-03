@@ -35,6 +35,38 @@ try {
   await focus.click();
   const surface=page.getByRole('group',{name:'Hold a motion key in simulation',exact:true});
   assert.equal(await surface.evaluate(el=>el.ownerDocument.activeElement===el),true);
+  // Optional complete keyboard matrix in the isolated mock only.
+  if (process.env.VISION_SIM_AXES==='1') {
+    const linear=page.getByLabel('Linear speed (mm/s)',{exact:true});
+    const angular=page.getByLabel('Angular speed (°/s)',{exact:true});
+    await linear.fill('0');
+    await expect(focus).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('1–5 mm/s');
+    await linear.fill('3');
+    await angular.fill('1.5');
+    await expect(focus).toBeEnabled();
+    const codes=[['ArrowUp','ArrowUp'],['ArrowDown','ArrowDown'],['ArrowRight','ArrowRight'],
+      ['ArrowLeft','ArrowLeft'],['PageUp','PageUp'],['PageDown','PageDown'],
+      ['KeyE','e'],['KeyQ','q'],['KeyF','f'],['KeyR','r'],['KeyG','g'],['KeyT','t']];
+    for (const [code,key] of codes) {
+      await focus.click();
+      mark('axis_'+code+'_start');await page.waitForTimeout(100);
+      await page.keyboard.down(key);
+      await expect(surface.locator('[data-input-key="'+code+'"]')).toHaveAttribute('data-held','true');
+      await expect(linear).toBeDisabled();
+      await page.waitForTimeout(400);
+      await page.keyboard.up(key);
+      await expect(surface.locator('[data-input-key="'+code+'"]')).toHaveAttribute('data-held','false');
+      await expect(linear).toBeEnabled();
+      await page.waitForTimeout(700);mark('axis_'+code+'_settled');
+      await page.waitForTimeout(350);mark('axis_'+code+'_end');
+      await page.waitForTimeout(100);
+    }
+    await linear.fill('5');
+    await angular.fill('2');
+    await focus.click();
+    log('All 12 keyboard inputs and speed declarations exercised');
+  }
   mark('release_start');await page.waitForTimeout(100);
   await page.keyboard.down('PageUp');await page.waitForTimeout(1200);await page.keyboard.up('PageUp');
   await page.waitForTimeout(850);mark('release_settled');
