@@ -120,3 +120,17 @@ export function importDraftAsset(args:Record<string,string>):Promise<DraftResult
 export function previewDraftAsset(args:Record<string,string>):Promise<DraftResult<DraftAssetPreview>> {
   return editorRequest('asset_preview',args,isDraftAssetPreview);
 }
+
+export type SimulationServoReport = Readonly<{schema: 'vision.api.simulation-servo.v1'; source: 'STATION'; instanceId: string; available: boolean}>;
+function isSimulationServoReport(value: unknown): value is SimulationServoReport {
+  return record(value, ['schema','source','instanceId','available']) && value.schema === 'vision.api.simulation-servo.v1'
+    && value.source === 'STATION' && typeof value.instanceId === 'string' && /^[a-f0-9]{32}$/.test(value.instanceId)
+    && typeof value.available === 'boolean';
+}
+export function readSimulationServo(): Promise<StationResult<SimulationServoReport>> {
+  return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport);
+}
+export function sendSimulationServo(instanceId: string, key: string | null, linearMmS: number, angularDegS: number): Promise<StationResult<SimulationServoReport>> {
+  return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport,
+    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+}

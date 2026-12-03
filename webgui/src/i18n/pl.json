@@ -667,5 +667,14 @@
   "invalid vector length.": "nieprawidłowa długość wektora.",
   "each metric needs a unique identifier.": "każda metryka wymaga unikalnego identyfikatora.",
   "Editor document exceeds 64 KiB.": "Dokument edytora przekracza 64 KiB.",
-  "bytes · SHA-256": "bajty · SHA-256"
+  "bytes · SHA-256": "bajty · SHA-256",
+  "NERO MANUAL — simulation": "NERO MANUAL — symulacja",
+  "Mock robot only. Physical drives are not connected to this control path.": "Wyłącznie robot symulowany. Fizyczne napędy nie są podłączone do tego toru.",
+  "Linear speed (mm/s)": "Prędkość liniowa (mm/s)",
+  "Angular speed (°/s)": "Prędkość kątowa (°/s)",
+  "Focus keyboard input": "Aktywuj obszar klawiatury",
+  "Hold a motion key in simulation": "Przytrzymaj klawisz ruchu w symulacji",
+  "Release the key to stop. MoveIt Servo owns the input timeout.": "Zwolnij klawisz, aby zatrzymać ruch. Timeout wejścia obsługuje MoveIt Servo.",
+  "Simulation input only — no physical motion.": "Wyłącznie wejście symulacyjne — bez ruchu fizycznego.",
+  "Input unavailable — release the key and refocus.": "Wejście niedostępne — zwolnij klawisz i ponownie aktywuj obszar."
 }

@@ -29,6 +29,10 @@ def dispatch(host, request):
         raise ValueError("legacy request too large")
     if operation == "station" and not query:
         return host.station_report()
+    if operation == "simulation_servo" and not query:
+        return host.simulation_servo_report()
+    if operation == "simulation_servo_input":
+        return host.simulation_servo_input(query)
     if operation == "inspection" and not query:
         return host.inspection_report()
     if operation == "inspection_start" and set(query) == {"selection_id", "instance_id", "intent_token", "operator"}:

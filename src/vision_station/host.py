@@ -7,6 +7,7 @@ from vision_modules.ecu_library_backend import ECULibraryService
 from vision_runtime import VisionRuntimeCoordinator
 from .inspection import InspectionOwner, InspectionRejected
 from .draft_editor import DraftEditor, DraftConflict, EDITOR_LOCK_TIMEOUT
+from .servo_input import velocity
 
 
 class CoreHost:
@@ -19,7 +20,10 @@ class CoreHost:
     Neither attachment nor cleanup is exposed by the private read protocol.
     """
 
-    def __init__(self, library_root, *, composition=None, session_root=None, diagnostics=None, catalog_dir=None):
+    def __init__(self, library_root, *, composition=None, session_root=None, diagnostics=None, catalog_dir=None, simulation_twist=None):
+        if simulation_twist is not None and (not callable(simulation_twist) or composition is not None or session_root is not None):
+            raise ValueError("simulation input requires an isolated, inspection-free fixture")
+        self._simulation_twist = simulation_twist
         self.library = ECULibraryService(library_root, catalog_dir=catalog_dir)
         self._reader = StationOwner(self.library)
         self.library_reader = self._reader.library_reader
@@ -33,6 +37,8 @@ class CoreHost:
         if not isinstance(runtime, VisionRuntimeCoordinator):
             raise ValueError("an existing Vision Runtime coordinator is required")
         with self._lifecycle_lock:
+            if self._simulation_twist is not None:
+                raise ValueError("simulation cannot attach an inspection")
             if self._inspection.owned_id is not None:
                 raise ValueError("owned inspection cannot be replaced")
             view_id = self._reader.bind_core(runtime.engine)
@@ -61,6 +67,27 @@ class CoreHost:
         # Connection is independent of whether a specimen inspection exists.
         report["coreConnection"] = "CONNECTED"
         return report
+
+    def simulation_servo_report(self):
+        return {"schema": "vision.api.simulation-servo.v1", "source": "STATION",
+                "instanceId": self.station_report()["instanceId"],
+                "available": self._simulation_twist is not None}
+
+    def simulation_servo_input(self, intent):
+        if not self._lifecycle_lock.acquire(blocking=False):
+            raise ReportUnavailable()
+        try:
+            report = self.simulation_servo_report()
+            if not report["available"] or intent.get("instanceId") != report["instanceId"]:
+                raise ReportUnavailable()
+            if self._runtime is not None or self._inspection.owned_id is not None:
+                raise ReportUnavailable()
+            values = velocity(intent)
+            # Publish exactly once. No retained command, retries, or custom watchdog.
+            self._simulation_twist(values, intent["sentAt"])
+            return report
+        finally:
+            self._lifecycle_lock.release()
 
     def session_report(self):
         return self._reader.session_report()

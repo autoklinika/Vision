@@ -1,0 +1,128 @@
+"""Simulation input: real auth/IPC boundaries, no ROS or physical hardware."""
+import math
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+import test_station
+from vision_api.access import ReportUnavailable
+from vision_api.identity import IdentityStore, provision_account
+from vision_api.station import StationApplication
+from vision_station.client import RemoteStationOwner
+from vision_station.host import CoreHost
+from vision_station.server import CoreServer
+from vision_station.servo_input import KEYS, velocity
+
+PATH = "/api/v1/simulation/servo"
+HEADERS = {"HTTP_ORIGIN": "http://127.0.0.1:18490",
+           "HTTP_X_VISION_CLIENT": "webgui", "REMOTE_ADDR": "127.0.0.1"}
+
+
+class SimulationServoTests(unittest.TestCase):
+    def intent(self, key="PageUp", **overrides):
+        return {"instanceId": "a" * 32, "key": key, "linearMmS": 5,
+                "angularDegS": 2, "sentAt": time.time_ns() // 1_000_000, **overrides}
+
+    def test_all_twelve_keys_and_release_in_si(self):
+        for key, (axis, sign) in KEYS.items():
+            value = self.intent(key)
+            result = velocity(value, now_ms=value["sentAt"])
+            expected = [0.] * 6
+            expected[axis] = sign * (.005 if axis < 3 else math.radians(2))
+            self.assertEqual(result, tuple(expected))
+        value = self.intent(None)
+        self.assertEqual(velocity(value, now_ms=value["sentAt"]), (0.,) * 6)
+
+    def test_reject_stale_future_invalid_or_unbounded_input(self):
+        now = 100000
+        for changes in ({"sentAt": now-151}, {"sentAt": now+1}, {"key": "KeyZ"},
+                        {"key": []}, {"linearMmS": 6}, {"linearMmS": True},
+                        {"linearMmS": float("nan")}, {"angularDegS": 3},
+                        {"instanceId": "bad"}, {"extra": 1}):
+            value = self.intent(**{"sentAt": now, **changes})
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                velocity(value, now_ms=now)
+
+    def test_normal_core_cannot_publish(self):
+        with tempfile.TemporaryDirectory() as root:
+            host = CoreHost(Path(root) / "library")
+            report = host.simulation_servo_report()
+            self.assertFalse(report["available"])
+            with self.assertRaises(ReportUnavailable):
+                host.simulation_servo_input(self.intent(instanceId=report["instanceId"]))
+            with self.assertRaises(ValueError):
+                CoreHost(Path(root) / "library", session_root=root, simulation_twist=Mock())
+
+    def test_core_drops_foreign_stale_and_contended_input(self):
+        with tempfile.TemporaryDirectory() as root:
+            publish = Mock()
+            host = CoreHost(Path(root) / "library", simulation_twist=publish)
+            instance = host.simulation_servo_report()["instanceId"]
+            with self.assertRaises(ReportUnavailable):
+                host.simulation_servo_input(self.intent())
+            with self.assertRaises(ValueError):
+                host.simulation_servo_input(self.intent(instanceId=instance, sentAt=1))
+            entered, release = threading.Event(), threading.Event()
+            def hold():
+                with host._lifecycle_lock:
+                    entered.set()
+                    release.wait(2)
+            worker = threading.Thread(target=hold)
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(1))
+                with self.assertRaises(ReportUnavailable):
+                    host.simulation_servo_input(self.intent(instanceId=instance))
+            finally:
+                release.set(); worker.join()
+            publish.assert_not_called()
+            self.assertTrue(host.simulation_servo_input(self.intent(instanceId=instance))["available"])
+            publish.assert_called_once()
+            self.assertEqual(publish.call_args.args[0], (0., 0., .005, 0., 0., 0.))
+
+    def test_authenticated_loopback_api_to_real_core_socket(self):
+        fixture = test_station.StationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        publish = Mock()
+        host = CoreHost(fixture.root / "sim-library", simulation_twist=publish)
+        with CoreServer(fixture.root / "ipc" / "core.sock", host) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                owner = RemoteStationOwner(fixture.root / "ipc" / "core.sock")
+                instance = owner.station_report()["instanceId"]
+                # Ordinary application exposes neither simulation read nor write.
+                _, reader = fixture.login()
+                self.assertEqual(fixture.request(PATH, cookie=reader, headers=HEADERS)["status"], 404)
+                self.assertEqual(fixture.request(PATH, method="POST", cookie=reader, headers=HEADERS,
+                    value=self.intent(instanceId=instance))["status"], 405)
+                self.assertRaises(ValueError, StationApplication, identity=fixture.identity,
+                    owner=owner, dist_root=fixture.dist, origins=["https://station.example"], simulation_servo=True)
+                provision_account(fixture.accounts, "simoperator", fixture.password, role="operator")
+                fixture.app = StationApplication(identity=IdentityStore(fixture.accounts), owner=owner,
+                    dist_root=fixture.dist, origins=["http://127.0.0.1:18490"], simulation_servo=True)
+                self.assertEqual(fixture.request(PATH, headers=HEADERS)["status"], 401)
+                _, reader = fixture.login()
+                self.assertEqual(fixture.request(PATH, cookie=reader, headers=HEADERS)["status"], 403)
+                login = fixture.request("/api/v1/auth/login", method="POST", headers=HEADERS,
+                    value={"username":"simoperator","password":fixture.password})
+                self.assertEqual(login["status"], 200)
+                cookie=login["headers"]["Set-Cookie"].split(";")[0]
+                self.assertEqual(fixture.request(PATH, cookie=cookie, headers={**HEADERS, "REMOTE_ADDR":"192.0.2.1"})["status"], 403)
+                self.assertEqual(fixture.request(PATH, method="POST", cookie=cookie, headers={**HEADERS, "HTTP_ORIGIN":"https://other.example"},
+                    value=self.intent(instanceId=instance))["status"], 403)
+                self.assertTrue(fixture.request(PATH, cookie=cookie, headers=HEADERS)["json"]["available"])
+                publish.assert_not_called()
+                # Use real timestamp with the real socket round trip.
+                result=fixture.request(PATH, method="POST", cookie=cookie, headers=HEADERS,
+                    value=self.intent(instanceId=instance))
+                self.assertEqual(result["status"], 200)
+                self.assertEqual(result["json"]["instanceId"], instance)
+                publish.assert_called_once()
+            finally:
+                server.shutdown()
+                thread.join()
