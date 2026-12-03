@@ -43,12 +43,30 @@ enabled=False
 counts={"enable":0,"disable":0,"move_j":0,"mode":0,"unexpected":0}
 error=None
 pending={}
+# Optional fault injection confined to this process-local VirtualBus.
+# Never modify vendor source, SDK health checks, or an operational driver.
+fault_path=Path("lab-feedback-loss")
+fault_mode=os.environ.get("VISION_SIM_ACCEPTANCE")=="1"
+fault_active=False
+fault_events=[]
 def emit(name,data):
     bus.send(can.Message(arbitration_id=rx_ids[name],is_extended_id=False,data=data))
 def plant():
-    global enabled,q,error
+    global enabled,q,error,fault_active
     try:
         while not stop.is_set():
+            fault=fault_mode and fault_path.exists()
+            if fault!=fault_active:
+                fault_active=fault
+                before=enabled
+                if fault:
+                    # Model a device losing drive power and feedback together.
+                    # Its ROS driver is NOT told that power was lost.
+                    enabled=False
+                    pending.clear()
+                fault_events.append({"event":"LOSS" if fault else "RESTORE",
+                    "wasEnabled":before,"enabled":enabled,"enableFrames":counts["enable"]})
+                print("VIRTUAL_FEEDBACK_FAULT",json.dumps(fault_events[-1]),flush=True)
             for _ in range(256):
                 m=bus.recv(timeout=0.)
                 if m is None:break
@@ -69,6 +87,9 @@ def plant():
                 else:
                     counts["unexpected"]+=1
                     raise RuntimeError("unexpected SDK output in isolated plant")
+            if fault_active:
+                stop.wait(.01)
+                continue
             emit("arm_status",bytes([1,0 if enabled else 6,1,0,0,0,0,0]))
             for name,a,b in (("joint_12",0,1),("joint_34",2,3),("joint_56",4,5)):
                 emit(name,struct.pack(">ii",q[a],q[b]))
@@ -100,7 +121,7 @@ finally:
     stop.set();th.join(2.);bus.shutdown()
     tx1=int(Path("/sys/class/net/can0/statistics/tx_packets").read_text())
     value={"vendorSourceSha256":source_hash,"virtualBus":True,"counts":counts,
-           "finalVirtualDrivesEnabled":enabled,"error":error,"physicalCanTxBefore":tx0,"physicalCanTxAfter":tx1}
+           "finalVirtualDrivesEnabled":enabled,"error":error,"faultEvents":fault_events,"physicalCanTxBefore":tx0,"physicalCanTxAfter":tx1}
     Path("virtual-driver-result.json").write_text(json.dumps(value,indent=2)+"\n")
     print("VIRTUAL_DRIVER_RESULT",json.dumps(value),flush=True)
     assert error is None and not th.is_alive() and tx1==tx0

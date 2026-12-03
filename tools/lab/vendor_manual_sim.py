@@ -254,77 +254,166 @@ try:
         value=drive_read()
         drive_calls.append({"action":action,"feedback":value})
         return value
-    private=tempfile.TemporaryDirectory(prefix="vm-",dir=os.environ["VISION_SIM_TMP"])
-    root=Path(private.name)
-    accounts=root/"accounts.json"
-    password=secrets.token_urlsafe(32)
-    provision_account(accounts,"simoperator",password,role="operator")
-    core=CoreServer(root/"ipc/core.sock",host_factory=lambda:CoreHost(
-        root/"library",diagnostics=lambda:(),simulation_twist=publish,simulation_drive=drive_command))
-    core_thread=threading.Thread(target=core.serve_forever,daemon=True);core_thread.start()
-    owner=RemoteStationOwner(root/"ipc/core.sock")
-    # Bind an unused local port using a short-lived listener probe.
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    app=StationApplication(identity=IdentityStore(accounts),owner=owner,dist_root=ROOT/"webgui/dist",
-        origins=[f"http://127.0.0.1:{port}"],simulation_servo=True)
-    http=create_server(app,host="127.0.0.1",port=port,threads=4)
-    http_thread=threading.Thread(target=http.run,daemon=True);http_thread.start()
-    marker=root/"phases.jsonl"
-    auth=root/"browser.json"
-    auth.write_text(json.dumps({"url":f"http://127.0.0.1:{port}","password":password,"marker":str(marker)}))
-    auth.chmod(0o600)
-    # Node runs the real browser against the real HTTP and Core composition.
-    script=ROOT/"webgui/scripts/vendor-manual-simulation.mjs"
-    f=Path("browser-test.log").open("w");logs.append(f)
-    browser=subprocess.Popen(["node",str(script),str(auth)],cwd=ROOT/"webgui",
-        stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
-    snapshots={};deadline=time.monotonic()+70
-    while browser.poll() is None and time.monotonic()<deadline:
-        spin(.04)
+    if os.environ.get("VISION_SIM_ACCEPTANCE")=="1":
+        # Independently test the vendor services at the initial, aligned
+        # simulated joint pose. No WebGUI focus or RELEASE aids this test.
+        assert drive_read()=={"enabled":[False]*7,"gateAcknowledged":False}
+        assert diff(feedback_pose(),pose())<.001,"Initial JTC/feedback mismatch"
+        assert call(enable_service,SetBool.Request(data=True),timeout=10.).success
+        assert wait_for(lambda:drive_read()["enabled"]==[True]*7,4)
+        # Isolate HOLD at the downstream manufacturer interface: standard
+        # JTC action in GenericSystem, with the original driver on VirtualBus.
+        # Servo has not received a Twist; no browser release or Servo timeout
+        # can explain the result. The virtual action keeps running after HOLD.
+        assert call(gate_service,SetBool.Request(data=True)).success
+        gate_ack=True
+        before=feedback_pose()
+        target=before.copy();target[1]+=.02
+        motion=FollowJointTrajectory.Goal()
+        motion.trajectory.joint_names=[f"joint{i}" for i in range(1,8)]
+        motion.trajectory.points=[JointTrajectoryPoint(positions=target,time_from_start=Duration(sec=2))]
+        f=ac.send_goal_async(motion);ex.spin_until_future_complete(f,timeout_sec=3.)
+        assert f.done() and f.result().accepted
+        execution=f.result().get_result_async()
+        deadline=time.monotonic()+1.5
+        while time.monotonic()<deadline:
+            recent=feedback_pose()
+            spin(.06)
+            requested=feedback_pose()
+            if diff(before,requested)>1e-4 and diff(recent,requested)>1e-5:
+                break
+        assert diff(before,requested)>1e-4 and diff(recent,requested)>1e-5 and not execution.done(),"No motion before vendor HOLD"
+        assert call(gate_service,SetBool.Request(data=False)).success
+        gate_ack=False
+        call(stop_service,Empty.Request())
+        spin(.12)
+        held=feedback_pose()
+        mock_at_hold=pose()
+        ex.spin_until_future_complete(execution,timeout_sec=5.)
+        assert execution.done() and execution.result().result.error_code==0
+        spin(.5)
+        after=feedback_pose()
+        assert diff(held,after)<.001 and diff(mock_at_hold,pose())>1e-4
+        assert drive_read()=={"enabled":[True]*7,"gateAcknowledged":False}
+        result["independentHold"]={"preRequestMotionRad":diff(before,requested),
+            "recentMotionRad":diff(recent,requested),"afterRequestDisplacementRad":diff(requested,held),
+            "mockControllerContinuedRad":diff(mock_at_hold,pose()),"postHoldDriftRad":diff(held,after),
+            "drivesEnabled":drive_read()["enabled"],"gateAcknowledged":False,
+            "source":"stock JTC action on GenericSystem; vendor VirtualBus",
+            "explicitZeroSent":False}
+        print("INDEPENDENT_VENDOR_HOLD",json.dumps(result["independentHold"]),flush=True)
+        fault=Path("lab-feedback-loss")
+        assert not fault.exists()
+        def log_count(fragment):
+            return Path("virtual-driver.log").read_text(errors="replace").count(fragment)
+        def feedback_cycle(expect_power):
+            lost0=log_count("Agx_arm feedback lost")
+            recovered0=log_count("Agx_arm feedback recovered")
+            reenable0=log_count("Re-enabling the arm after feedback recovery")
+            fault.touch()
+            try:
+                assert wait_for(lambda:log_count("Agx_arm feedback lost")>lost0
+                    and feedback is not None and time.monotonic()-feedback[0]>.5
+                    and drive_read()["enabled"]==[None]*7,15),"No confirmed feedback loss"
+            finally:
+                fault.unlink(missing_ok=True)
+            assert wait_for(lambda:log_count("Agx_arm feedback recovered")>recovered0,12),"No confirmed recovery"
+            assert wait_for(lambda:drive_read()["enabled"]==[expect_power]*7,12),"Unexpected recovery drive state"
+            spin(1.0)
+            reenable=log_count("Re-enabling the arm after feedback recovery")-reenable0
+            return {"expectedOn":expect_power,"enabled":drive_read()["enabled"],
+                "vendorRecoveryReenableLogCount":reenable,"gateAcknowledged":gate_ack}
+        after_enabled=feedback_cycle(True)
+        assert after_enabled["vendorRecoveryReenableLogCount"]>=1,after_enabled
+        assert call(enable_service,SetBool.Request(data=False),timeout=10.).success
+        assert wait_for(lambda:drive_read()["enabled"]==[False]*7,4)
+        after_disabled=feedback_cycle(False)
+        assert after_disabled["vendorRecoveryReenableLogCount"]==0,after_disabled
+        result["feedbackRecovery"]={"enabledBeforeLoss":after_enabled,"disabledBeforeLoss":after_disabled,
+            "automaticReenableObserved":True,"physicalAcceptance":"BLOCKED"}
+        print("FEEDBACK_RECOVERY_CONFIRMED",json.dumps(result["feedbackRecovery"]),flush=True)
+    else:
+        private=tempfile.TemporaryDirectory(prefix="vm-",dir=os.environ["VISION_SIM_TMP"])
+        root=Path(private.name)
+        accounts=root/"accounts.json"
+        password=secrets.token_urlsafe(32)
+        provision_account(accounts,"simoperator",password,role="operator")
+        core=CoreServer(root/"ipc/core.sock",host_factory=lambda:CoreHost(
+            root/"library",diagnostics=lambda:(),simulation_twist=publish,simulation_drive=drive_command))
+        core_thread=threading.Thread(target=core.serve_forever,daemon=True);core_thread.start()
+        owner=RemoteStationOwner(root/"ipc/core.sock")
+        # Bind an unused local port using a short-lived listener probe.
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
+        app=StationApplication(identity=IdentityStore(accounts),owner=owner,dist_root=ROOT/"webgui/dist",
+            origins=[f"http://127.0.0.1:{port}"],simulation_servo=True)
+        http=create_server(app,host="127.0.0.1",port=port,threads=4)
+        http_thread=threading.Thread(target=http.run,daemon=True);http_thread.start()
+        marker=root/"phases.jsonl"
+        auth=root/"browser.json"
+        auth.write_text(json.dumps({"url":f"http://127.0.0.1:{port}","password":password,"marker":str(marker)}))
+        auth.chmod(0o600)
+        # Node runs the real browser against the real HTTP and Core composition.
+        script=ROOT/"webgui/scripts/vendor-manual-simulation.mjs"
+        f=Path("browser-test.log").open("w");logs.append(f)
+        browser=subprocess.Popen(["node",str(script),str(auth)],cwd=ROOT/"webgui",
+            stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+        snapshots={};deadline=time.monotonic()+70
+        while browser.poll() is None and time.monotonic()<deadline:
+            spin(.04)
+            if marker.exists():
+                for line in marker.read_text().splitlines():
+                    phase=json.loads(line)
+                    if phase["name"] not in snapshots:
+                        snapshots[phase["name"]]=(feedback_pose(),len(published),traj_count)
+        assert browser.poll()==0, "Browser failed or timed out; see browser-test.log"
         if marker.exists():
             for line in marker.read_text().splitlines():
                 phase=json.loads(line)
                 if phase["name"] not in snapshots:
                     snapshots[phase["name"]]=(feedback_pose(),len(published),traj_count)
-    assert browser.poll()==0, "Browser failed or timed out; see browser-test.log"
-    if marker.exists():
-        for line in marker.read_text().splitlines():
-            phase=json.loads(line)
-            if phase["name"] not in snapshots:
-                snapshots[phase["name"]]=(feedback_pose(),len(published),traj_count)
-    def delta(a,b):
-        return max(abs(x-y) for x,y in zip(snapshots[a][0],snapshots[b][0]))
-    def inputs(a,b):
-        return [v for _,v in published[snapshots[a][1]:snapshots[b][1]]]
-    release_motion=delta("release_start","release_settled")
-    release_drift=delta("release_settled","release_end")
-    loss_motion=delta("loss_start","loss_settled")
-    loss_drift=delta("loss_settled","loss_end")
-    release_inputs=inputs("release_start","release_end")
-    loss_inputs=inputs("loss_start","loss_end")
-    result.update({"releaseMotionRad":release_motion,"releaseDriftRad":release_drift,
-        "lossMotionRad":loss_motion,"lossDriftRad":loss_drift,"releaseInputs":len(release_inputs),
-        "releaseZeros":sum(not any(v) for v in release_inputs),"lossInputs":len(loss_inputs),
-        "lossZeros":sum(not any(v) for v in loss_inputs),"trajectoryMessages":traj_count,
-        "servoStatusCounts":statuses,"controller":"stock JointTrajectoryController","mockHardware":"GenericSystem"})
-    assert len(release_inputs)>=3 and result["releaseZeros"]>=1, "key release not forwarded"
-    assert len(loss_inputs)>=3 and result["lossZeros"]==0, "loss test did not isolate Servo timeout"
-    assert release_motion>1e-5 and loss_motion>1e-5, "no observed mock movement"
-    assert release_drift<.001 and loss_drift<.001, "mock did not settle"
-    assert [row["action"] for row in drive_calls]==["ENABLE","HOLD","DISABLE"],drive_calls
-    assert drive_calls[0]["feedback"]=={"enabled":[True]*7,"gateAcknowledged":True}
-    assert drive_calls[1]["feedback"]=={"enabled":[True]*7,"gateAcknowledged":False}
-    assert drive_calls[2]["feedback"]=={"enabled":[False]*7,"gateAcknowledged":False}
-    hold_drift=delta("hold_settled","hold_end")
-    assert hold_drift<.001, "Vendor feedback did not settle after HOLD request"
-    result.update({"vendorServices":drive_calls,"holdSettledDriftRad":hold_drift,
-        "feedbackVsJtcRad":diff(feedback_pose(),pose()),"finalDriveFeedback":drive_read()})
+        def delta(a,b):
+            return max(abs(x-y) for x,y in zip(snapshots[a][0],snapshots[b][0]))
+        def inputs(a,b):
+            return [v for _,v in published[snapshots[a][1]:snapshots[b][1]]]
+        release_motion=delta("release_start","release_settled")
+        release_drift=delta("release_settled","release_end")
+        loss_motion=delta("loss_start","loss_settled")
+        loss_drift=delta("loss_settled","loss_end")
+        release_inputs=inputs("release_start","release_end")
+        loss_inputs=inputs("loss_start","loss_end")
+        result.update({"releaseMotionRad":release_motion,"releaseDriftRad":release_drift,
+            "lossMotionRad":loss_motion,"lossDriftRad":loss_drift,"releaseInputs":len(release_inputs),
+            "releaseZeros":sum(not any(v) for v in release_inputs),"lossInputs":len(loss_inputs),
+            "lossZeros":sum(not any(v) for v in loss_inputs),"trajectoryMessages":traj_count,
+            "servoStatusCounts":statuses,"controller":"stock JointTrajectoryController","mockHardware":"GenericSystem"})
+        assert len(release_inputs)>=3 and result["releaseZeros"]>=1, "key release not forwarded"
+        assert len(loss_inputs)>=3 and result["lossZeros"]==0, "loss test did not isolate Servo timeout"
+        assert release_motion>1e-5 and loss_motion>1e-5, "no observed mock movement"
+        assert release_drift<.001 and loss_drift<.001, "mock did not settle"
+        assert [row["action"] for row in drive_calls]==["ENABLE","HOLD","DISABLE"],drive_calls
+        assert drive_calls[0]["feedback"]=={"enabled":[True]*7,"gateAcknowledged":True}
+        assert drive_calls[1]["feedback"]=={"enabled":[True]*7,"gateAcknowledged":False}
+        assert drive_calls[2]["feedback"]=={"enabled":[False]*7,"gateAcknowledged":False}
+        hold_drift=delta("hold_settled","hold_end")
+        assert hold_drift<.001, "Vendor feedback did not settle after HOLD request"
+        result.update({"vendorServices":drive_calls,"holdSettledDriftRad":hold_drift,
+            "feedbackVsJtcRad":diff(feedback_pose(),pose()),"finalDriveFeedback":drive_read()})
     result["status"]="PASS"
 except BaseException as e:
     result["error"]=str(e) or type(e).__name__
     print("SIMULATION_BLOCKED",repr(e),flush=True)
 finally:
+    if os.environ.get("VISION_SIM_ACCEPTANCE")=="1" and "driver" in globals() and driver.poll() is None:
+        Path("lab-feedback-loss").unlink(missing_ok=True)
+        try:
+            if "gate_service" in globals() and gate_service.service_is_ready():
+                call(gate_service,SetBool.Request(data=False))
+            if "enable_service" in globals() and enable_service.service_is_ready() and drive_read()["enabled"]!=[False]*7:
+                call(enable_service,SetBool.Request(data=False),timeout=10.)
+                wait_for(lambda:drive_read()["enabled"]==[False]*7,4)
+        except Exception as cleanup_error:
+            print("VIRTUAL_CLEANUP",repr(cleanup_error),flush=True)
     if browser is not None and browser.poll() is None:
         os.killpg(browser.pid,signal.SIGTERM)
         try: browser.wait(timeout=3)
@@ -352,6 +441,14 @@ finally:
     if receipt.exists():
         plant=json.loads(receipt.read_text())
         result["virtualPlant"]=plant
+        if os.environ.get("VISION_SIM_ACCEPTANCE")=="1" and result["status"]=="PASS":
+            events=plant["faultEvents"]
+            if not (len(events)==4 and [e["event"] for e in events]==["LOSS","RESTORE","LOSS","RESTORE"]
+                    and events[0]["wasEnabled"] is True and events[0]["enabled"] is False
+                    and events[2]["wasEnabled"] is False
+                    and events[2]["enableFrames"]>events[1]["enableFrames"]
+                    and plant["counts"]["enable"]==events[3]["enableFrames"]):
+                result["status"]="FAIL";result.setdefault("error","Virtual fault evidence mismatch")
         if not (plant["error"] is None and plant["counts"]["enable"]>=1 and plant["counts"]["disable"]>=1
                 and plant["counts"]["move_j"]>0 and not plant["finalVirtualDrivesEnabled"]
                 and plant["physicalCanTxBefore"]==plant["physicalCanTxAfter"]==tx_before):

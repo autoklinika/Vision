@@ -99,3 +99,109 @@ The current HOLD experiment was performed after simulated motion had settled;
 no stop distance or braking under motion has been validated. Physical DISABLE
 requires separate consideration of gravity/support. Do not enable a real arm
 with this fixture or treat the test result as authorization for physical motion.
+
+## Stage 3 — manufacturer acceptance experiments (2026-12-03)
+
+Scope: isolated verification only, no production implementation changes.
+Physical acceptance remains BLOCKED. The tests below exercise the original
+AgileX ROS node/SDK and stock MoveIt, without changing vendor source or
+adding another production motion/drive owner.
+
+### HOLD under continuing joint targets
+
+Run the existing vendor_manual_sim.py harness with VISION_SIM_ACCEPTANCE=1
+in a fresh private lab directory, localhost domain 229. The fixture starts
+with aligned virtual joint feedback and the standard GenericSystem JTC,
+drives OFF and vendor gate closed. This mode exercises the existing
+FollowJointTrajectory action with the unchanged vendor ROS driver on
+process-local VirtualBus. It does not depend on browser release/blur or
+Servo input timeout.
+
+After observing nonzero joint movement, the test closes control_enable
+and invokes emergency_stop. The JTC goal continues to its completion; the
+vendor gate prevents further targets reaching the virtual plant. Results:
+pre-request motion 0.000453786 rad, motion between sampled HOLD request
+and settled observation 0.000087267 rad, controller continuation after
+HOLD 0.01810008 rad, virtual settled drift 0 rad, all seven drives ON.
+No explicit zero Twist was sent. The Empty service result is not proof
+of a safety-rated stop. The idealized plant does not model braking,
+inertia or gravity. Earlier browser HOLD trials failed to establish
+continued motion in the last observation interval; a direct Twist trial
+also encountered Servo initialization timing. The independent stock JTC
+experiment establishes the downstream vendor behavior, not a physical
+keyboard-to-braking-distance acceptance.
+
+### Feedback loss/recovery
+
+The acceptance-only VirtualBus fixture suppresses feedback and simulates
+loss of drive power while leaving the vendor driver's retained state
+unchanged. No real device, physical CAN, SDK health check modification
+or injected vendor enable call during recovery is involved.
+
+- With prior ENABLE and closed vendor gate, loss was recognized and
+  telemetry became unknown. On restore the original driver emitted an
+  additional enable frame and all seven virtual drives became ON.
+- After an explicit DISABLE, the second loss/restore cycle left all
+  seven drives OFF, with no additional enable frame.
+- Vendor source and frame receipt agree: auto_enable=false is not a
+  prohibition of automatic re-enable after feedback recovery. Closing
+  control_enable does not prevent this drive power transition.
+- The laboratory ended with virtual drives OFF, 2 enable frames
+  (1 explicit, 1 automatic), 1 explicit disable, no unexpected frames,
+  and physical CAN TX 132 -> 132.
+
+The successful experiment reproduces a physical commissioning blocker;
+it is NOT a successful no-auto-reenable safety test. A supported vendor
+configuration or reviewed vendor correction is required before physical
+ENABLE can be considered. Do not mask the problem in WebGUI, and do not
+substitute automatic physical DISABLE for HOLD on a gravity-loaded arm.
+
+### Archived station geometry and collision monitor
+
+Use tools/lab/vendor_station_scene_check.py in a fresh private lab
+directory, ROS_DOMAIN_ID=230, ROS_LOCALHOST_ONLY=1, with the reviewed
+STOCK_SERVO_PREFIX and the standard vendor ROS workspace sourced.
+VISION_SIM_STATION_ARCHIVE, VISION_SIM_ECU_ARCHIVE and
+VISION_SIM_PARK_PROFILE select local private historical inputs; no
+calibration, recorded joint states or scene binaries are committed.
+The script verifies manifest hashes and all nine vendor collision mesh
+hashes, loads the exact archived URDF/SRDF with standard MoveGroup and
+Servo, publishes fixed simulated joint feedback, and uses the standard
+ApplyPlanningScene/GetPlanningScene/GetStateValidity interfaces.
+Trajectory execution is explicitly disabled and the Servo output topic
+has no actuator consumer. No AgileX driver or controller is launched.
+
+The current vendor effector_type=none configuration omits flange_link
+collision geometry (8 collision links, versus 9 in the archived model).
+The complete archived model is tested independently rather than silently
+attaching its scene to an incompatible URDF.
+
+The two candidate scenes are deliberately tested separately: their table
+elevations and tool touch-link policies differ.
+No saved ACM is copied over the selected model's semantic configuration,
+no touch-link allowances are expanded, and saved robot state is not
+loaded as current feedback.
+
+- Bare archived model: 3/3 checked joint states valid.
+- Recent candidate table + attached Sony mock: 3/3 states valid.
+- Older candidate table + ETC3 + attached Sony mock: 0/3 states valid;
+  all three report contact between flange_link and the attached tool.
+- A deliberate synthetic overlapping obstacle in the recent candidate
+  scene made the state invalid. Standard Servo reported 104
+  HALT_FOR_COLLISION (code 5) observations with collision checks enabled.
+- Both archived candidates have empty OctoMap. Calibration approval
+  remains NOT_APPROVED. This does not establish a complete, current,
+  physically approved station scene, tool transform, or clearance.
+- Physical CAN TX unchanged (132 -> 132). All lab processes stopped.
+
+Remaining: resolve the vendor re-enable behavior, synchronize the
+actual flange/tool model with the selected vendor configuration,
+validate the station profile/ECU geometry and RGB-D/OctoMap, and perform
+separately approved supervised commissioning. The production branch,
+services and vendor source remain unchanged.
+
+Post-change regression: default browser/Core/Servo/JTC/vendor VirtualBus
+E2E PASS (134 trajectories, 839 Servo status-code-0 observations,
+1339 complete SDK targets, release/loss settled drift 0 rad, 7/7 drives
+OFF at exit). Seven targeted API/Core tests PASS. Changes are confined to
+test fixtures and documentation; no runtime source was modified.
