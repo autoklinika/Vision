@@ -622,3 +622,40 @@ OctoMap is empty. The physical independent protective conditions,
 as-built geometry/clearances, unresolved NERO-RECOVERY-01 and supervised
 hardware acceptance still gate actual motion. Physical execution remains
 disconnected. No merge to main or production deployment.
+
+## Physical DEV — local keyboard trial and stock drive-interface review (2026-12-03)
+
+The local operator confirmed the updated DEV MANUAL panel and performed
+a keyboard trial with execution disconnected. Passive JTC/Servo monitoring
+recorded a reference change and Servo status 4 (collision deceleration).
+The maximum reference change was 0.00013962634 rad. Direct factory
+feedback also changed by the same small amount; its cause was not
+established and the operator chose not to treat the magnitude as a
+separate diagnostic issue. This confirms observed controller/Servo
+response during the operator trial, not independent proof of commanded
+physical motion or of the exact keyboard-to-Twist event count.
+State validity remained true, zero contacts, CAN TX 133, seven drives
+OFF, physical command publishers absent and execution output unconnected.
+The initial kiosk ambiguity was resolved by restarting only the DEV
+browser and confirming the operator saw the updated panel.
+
+Read-only discovery on ROS domain 181 confirmed the existing manufacturer
+`enable_agx_arm` (SetBool), `control_enable` (SetBool), and
+`emergency_stop` (Empty) services. Reuse those interfaces; no new
+actuator process or alternate CAN owner is required. The installed
+running node's source resolved to SHA-256
+52d9101bf8519bf4a71f9b491d259dc4501e72aeb35eba361d1f25f7ef0ca2c3.
+Source inspection confirmed that the control gate service changes an
+internal field, not the declared startup ROS parameter. Thus a subsequent
+parameter read alone is not evidence that a gate service request took
+effect. The Empty emergency_stop response is not proof of stopping.
+Neither limitation authorizes substituting automatic DISABLE for HOLD.
+
+NERO-RECOVERY-01 remains an actual physical ENABLE blocker: the same
+installed source retains enable_flag and re-enables after feedback
+recovery irrespective of the startup auto_enable setting. The owner
+deferral did not authorize physical activation. The independent
+protective system's prevention of unintended restart after communication
+loss and its local acceptance have not been established. No drive service
+was called, no drive route was opened, and no new control layer was added.
+Current physical DEV remains disconnected; CAN TX unchanged at 133.
