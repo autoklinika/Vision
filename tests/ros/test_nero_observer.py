@@ -6,8 +6,8 @@ import os
 import time
 import unittest
 
-from vision_station.nero import JOINTS, FLAGS, PARAMS, NODE, valid_observation
-from vision_station.ros_nero import Observer
+from vision_station.nero import JOINTS, FLAGS, NODE, valid_observation
+from vision_station.ros_nero import Observer, DRIVER_PARAMS
 
 
 class NeroObserverTest(unittest.TestCase):
@@ -34,7 +34,7 @@ class NeroObserverTest(unittest.TestCase):
             self.assertEqual(observer_node.get_node_names_and_namespaces(),[("nero_fixture_observer","/")])
             driver=rclpy.create_node("agx_arm_ctrl_single_node",namespace="/nero_guarded",context=context,enable_rosout=False)
             executor.add_node(driver)
-            for key in PARAMS:driver.declare_parameter(key,key=="physical_hold_enabled")
+            for key in DRIVER_PARAMS:driver.declare_parameter(key,False)
             qos=QoSProfile(depth=1)
             pj=driver.create_publisher(JointState,"feedback/joint_states",qos)
             pa=driver.create_publisher(DiagnosticArray,"feedback/arm_status",qos)
@@ -67,7 +67,7 @@ class NeroObserverTest(unittest.TestCase):
             self.assertEqual(v["arm"]["armStatus"],6)
             self.assertEqual(v["joints"]["rows"][6]["positionRad"],.1)
             self.assertFalse(v["motors"]["rows"][0]["enabled"])
-            self.assertEqual(v["parameters"]["values"],dict(zip(PARAMS,(False,False,True))))
+            self.assertEqual(v["parameters"]["values"],{"control_enabled":False,"auto_enable":False})
             readers=dict(o.subs)
             end=time.monotonic()+.8
             while time.monotonic()<end:

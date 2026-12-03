@@ -1090,5 +1090,5 @@
   "Keyboard focused — ready for input": "Klawiatura aktywna — gotowa na polecenie",
   "Axis": "Oś",
   "NERO MANUAL — physical DEV": "NERO MANUAL — stanowisko fizyczne DEV",
-  "Physical motion unavailable. Hardware safety acceptance and the vendor driver handover are pending.": "Ruch fizyczny niedostępny. Oczekuje na odbiór zabezpieczeń i przełączenie na sterownik producenta."
+  "Physical motion unavailable. Physical integration and supervised acceptance are pending.": "Ruch fizyczny niedostępny. Oczekuje na integrację fizyczną i nadzorowany odbiór."
 }

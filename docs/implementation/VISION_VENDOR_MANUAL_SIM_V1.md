@@ -401,3 +401,39 @@ Regression: API 256/256 plus one targeted physical/simulation isolation
  process; physical ownership transfer and independent hardware safety
  acceptance are outstanding. Do not equate the read-only MANUAL tab with
  working physical motion. No further VirtualBus experiments in this stage.
+
+## Physical DEV — factory CAN diagnostics handover (2026-12-03)
+
+Owner confirmed an independent hardware protection against unintended motion.
+Its actual activation was not measured remotely. Handover was limited to a
+stationary, drives-OFF diagnostic connection, not permission to move.
+The previous guarded owner was stopped, its process exited and the CAN receive
+list became empty. Started the existing vendor `start_single_agx_arm.launch.py`
+with explicit auto-enable OFF and external control OFF, no MoveIt/Servo/JTC
+execution consumer. The original local ROS namespace was retained so the
+existing observer could be reused; the actual executable is stock
+`agx_arm_ctrl_single`. Installed vendor source hash matched the reviewed
+fixture, and all 230 SDK Python source files matched the reviewed SDK.
+Firmware readback 1.22, vendor profile v121, one CAN receiver, 7/7 drives OFF.
+CAN TX 132 -> 133 during vendor initialization/firmware identification, then
+unchanged during diagnostics and DEV update. No ENABLE, HOLD, DISABLE or motion
+request was issued. The vendor recovery re-enable defect remains unresolved.
+
+The existing read-only observer requested a legacy parameter not declared by
+stock AgileX. It now queries only `control_enabled` and `auto_enable`, both
+confirmed false by live readback and the DEV Core API. Removed the obsolete
+HOLD configuration row and corrected the disabled MANUAL message. No changes
+ to vendor code, no additional hardware transport or motion layer. Targeted
+observer test 1/1, NERO API 3/3, TypeScript, lint and station build PASS;
+DEV HTTP and live Core telemetry PASS. No full regression rerun for these
+limited changes. Existing production processes remained unchanged.
+
+The physical handover uses a session-only systemd runtime override of the
+existing service, with automatic restart disabled. The older service name
+and ROS namespace are retained for compatibility; the previous permanent
+boot configuration has not been replaced, so reboot requires renewed review.
+The old software HOLD endpoint is no longer provided by the stock node;
+physical stopping and motion acceptance are not established by this test.
+Physical WebGUI motion controls remain disabled. No further VirtualBus
+experiments performed. The next step is supervised integration of the stock
+MoveIt/Servo/JTC path, after establishing the local protective conditions.

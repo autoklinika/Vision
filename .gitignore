@@ -68,3 +68,6 @@ vision_audit_report*.txt
 # Isolated NERO Diagnostics ROS build and local dependency link
 /.diagnostics-build/
 /webgui/node_modules
+
+# Local ROS diagnostic launch logs (not release artifacts)
+/ros-stock-diagnostics/

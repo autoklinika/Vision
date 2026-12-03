@@ -1,4 +1,4 @@
-"""Read-only guarded NERO ROS 2 telemetry, fixed local domain 181.
+"""Read-only NERO ROS 2 telemetry, fixed local domain 181.
 
 Only existing feedback subscribers and fixed GetParameters; no CAN socket,
 command publisher, SetParameters, enable/disable, trajectory or action client.
@@ -12,8 +12,13 @@ import subprocess
 import time
 
 from .luxonis import atomic_json, private_directory
-from .nero import (DOMAIN,NODE,MAX_BYTES,SOURCES,PARAMS,empty,fresh,parse_arm,
+from .nero import (DOMAIN,NODE,MAX_BYTES,SOURCES,empty,fresh,parse_arm,
                    parse_joints,parse_motors,parse_can,valid_observation)
+
+
+# Only parameters declared by the factory driver. The optional legacy
+# physical_hold_enabled wire field is never synthesized.
+DRIVER_PARAMS = ("control_enabled", "auto_enable")
 
 
 def sample_can():
@@ -97,7 +102,7 @@ class Observer:
                 if self.pending.done():
                     try:
                         v=self.pending.result().values
-                        data={k:x.bool_value for k,x in zip(PARAMS,v) if x.type==ParameterType.PARAMETER_BOOL} if len(v)==len(PARAMS) else {}
+                        data={k:x.bool_value for k,x in zip(DRIVER_PARAMS,v) if x.type==ParameterType.PARAMETER_BOOL} if len(v)==len(DRIVER_PARAMS) else {}
                         self.evidence["parameters"]={"stamp":time.time(),"values":data} if data else None
                     except Exception:self.evidence["parameters"]=None
                     self.pending=None
@@ -106,7 +111,7 @@ class Observer:
             if self.pending is None and mono>=self.next_params:
                 self.next_params=mono+1.5
                 if self.client.service_is_ready():
-                    req=GetParameters.Request();req.names=list(PARAMS)
+                    req=GetParameters.Request();req.names=list(DRIVER_PARAMS)
                     self.pending=self.client.call_async(req);self.pending_until=mono+.8
         if time.monotonic()>=self.next_can:
             self.can_report=self.can()

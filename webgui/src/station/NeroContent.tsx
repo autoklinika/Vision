@@ -64,7 +64,7 @@ export function NeroContent({station,active}:{station:StationPresentation;active
  const yesNo=(v:boolean|null|undefined)=>v==null?'—':t(v?'Yes':'No');
  const armText=arm?t(armNames[arm.armStatus]??'Unknown')+' · '+code(arm.armStatus):'—';
  const formatCount=(v:number|undefined)=>v===undefined?'—':v.toLocaleString();
- const parameter=(name:'control_enabled'|'auto_enable'|'physical_hold_enabled')=>yesNo(parameters?.values[name]);
+ const parameter=(name:'control_enabled'|'auto_enable')=>yesNo(parameters?.values[name]);
  const errorFlags=(i:number)=>{
    const m=motors?.rows[i];const entries=m?.faults?NERO_FAULTS.filter(k=>m.faults?.[k]).map(k=>t(faultNames[k])):[];
    if(arm?.angleLimit[i])entries.push(t('Joint angle limit'));
@@ -92,7 +92,7 @@ export function NeroContent({station,active}:{station:StationPresentation;active
    {view==="history"&&<NeroFaultHistory key={owner} station={station} active={enabled}/>}
    {view==="manual"&&<section className="nero-manual-panel" aria-label={t('NERO MANUAL — physical DEV')}>
      <h2>{t('NERO MANUAL — physical DEV')}</h2>
-     <MessageBar intent="warning"><MessageBarBody>{t('Physical motion unavailable. Hardware safety acceptance and the vendor driver handover are pending.')}</MessageBarBody></MessageBar>
+     <MessageBar intent="warning"><MessageBarBody>{t('Physical motion unavailable. Physical integration and supervised acceptance are pending.')}</MessageBarBody></MessageBar>
      <p>{t('Drive enable feedback')}: {driveText}</p>
      <p>{t('External control enabled')}: {parameter('control_enabled')}</p>
      <div className="nero-planned"><Button disabled>ENABLE</Button><Button disabled>HOLD</Button><Button disabled>DISABLE</Button></div>
@@ -129,7 +129,7 @@ export function NeroContent({station,active}:{station:StationPresentation;active
       <p className="fine-print">{t('CAN counters describe the interface since its initialization, not the readiness of the arm.')}</p>
     </section>
     <section className="luxonis-settings-card" aria-label={t('Driver configuration')}><h3>{t('Driver configuration')}</h3>
-      <dl className="nero-details"><dt>{t('External control enabled')}</dt><dd>{parameter('control_enabled')}</dd><dt>{t('Automatic drive enable')}</dt><dd>{parameter('auto_enable')}</dd><dt>{t('Physical HOLD configured')}</dt><dd>{parameter('physical_hold_enabled')}</dd></dl>
+      <dl className="nero-details"><dt>{t('External control enabled')}</dt><dd>{parameter('control_enabled')}</dd><dt>{t('Automatic drive enable')}</dt><dd>{parameter('auto_enable')}</dd></dl>
       <p className="fine-print">{t('Configured driver parameters, not confirmation of HOLD or permission to move.')}</p>
     </section>
    </div>
