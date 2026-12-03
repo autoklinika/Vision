@@ -1,6 +1,7 @@
 """Private archive scene acceptance with stock MoveIt, no actuator or controller."""
 import hashlib
 import json
+import math
 import os
 import signal
 import socket
@@ -57,11 +58,35 @@ params.pop("sensors",None)
 Path("move-group.yaml").write_text(yaml.safe_dump({"move_group":{"ros__parameters":params}}))
 Path("rsp.yaml").write_text(yaml.safe_dump({"robot_state_publisher":{"ros__parameters":{"robot_description":params["robot_description"]}}}))
 
+names=[f"joint{i}" for i in range(1,8)]
+q=[.2,.6,.1,1.,.1,-.3,.2]
+# Optional physical-pose review uses only the existing read-only observation.
+# No live-domain subscription, physical driver, trajectory controller or Servo
+# is started in this mode. It is not a commissioning authorization.
+observed=None
+observation_path=os.environ.get("VISION_SIM_OBSERVATION")
+if observation_path:
+    deadline=time.monotonic()+3.0
+    while True:
+        observation=json.loads(Path(observation_path).read_text())
+        now=time.time()
+        assert observation["schema"]=="vision.nero-observation.v1" and observation["graph"]=="ACTIVE"
+        stamps=(observation["capturedAt"],observation["joints"]["stamp"],observation["motors"]["stamp"],observation["parameters"]["stamp"])
+        if all(0<=now-float(t)<1.0 for t in stamps):
+            break
+        assert time.monotonic()<deadline,"Observation is stale"
+        time.sleep(.1)
+    joints=observation["joints"]["rows"]
+    motors=observation["motors"]["rows"]
+    assert [j["joint"] for j in joints]==names and [m["joint"] for m in motors]==names
+    assert all(m["enabled"] is False for m in motors),"Drives not confirmed OFF"
+    assert observation["parameters"]["values"]["control_enabled"] is False,"Gate not confirmed closed"
+    assert all(math.isfinite(float(j["positionRad"])) and abs(float(j["velocityRadS"]))<1e-6 for j in joints),"Arm not stationary"
+    observed=[float(j["positionRad"]) for j in joints]
+    q=observed.copy()
 ctx=Context();rclpy.init(args=[],context=ctx,domain_id=230)
 node=rclpy.create_node("vision_archive_collision_lab",context=ctx,start_parameter_services=False)
 ex=SingleThreadedExecutor(context=ctx);ex.add_node(node)
-names=[f"joint{i}" for i in range(1,8)]
-q=[.2,.6,.1,1.,.1,-.3,.2]
 joint_pub=node.create_publisher(JointState,"/joint_states",10)
 def joint_state():
     msg=JointState()
@@ -148,7 +173,17 @@ try:
     original_q=q.copy()
     historical=manifest["historicalPose"]["positionsRad"]
     park=yaml.safe_load(Path(os.environ["VISION_SIM_PARK_PROFILE"]).read_text())["joint_positions_rad"]
-    poses={"synthetic":original_q,"historical":historical,"park":[float(park[n]) for n in names]}
+    poses={"observed":observed} if observed is not None else {"synthetic":original_q,"historical":historical,"park":[float(park[n]) for n in names]}
+    if observed is not None:
+        result["mode"]="read_only_physical_pose_review"
+        result["sourceObservationAgeMsAtCapture"]=round((now-observation["joints"]["stamp"])*1000,1)
+        result["observedDrivesOff"]=True
+        result["observedGateClosed"]=True
+        fkr=GetPositionFK.Request();fkr.header.frame_id="base_link";fkr.fk_link_names=["tcp_link"]
+        fkr.robot_state.is_diff=True;fkr.robot_state.joint_state.name=names;fkr.robot_state.joint_state.position=observed
+        fka=call(fk,fkr)
+        assert fka.error_code.val==1 and len(fka.pose_stamped)==1,"Observed pose FK unavailable"
+        result["observedFkValid"]=True
     result["bareModel"]={k:validity(v) for k,v in poses.items()}
     recent=deserialize_message((archive/"scene.cdr").read_bytes(),PlanningScene)
     older=deserialize_message(Path(os.environ["VISION_SIM_ECU_ARCHIVE"]).read_bytes(),PlanningScene)
@@ -158,62 +193,63 @@ try:
         summary["states"]={k:validity(v) for k,v in poses.items()}
         result["candidates"][name]=summary
         print("ARCHIVED_SCENE_VALIDITY",name,json.dumps(summary),flush=True)
-    # Choose a known archived collision state rather than move a robot.
-    # This is fixed simulated feedback, not a trajectory or actuator command.
-    states=result["candidates"]["recent_table_tool"]["states"]
-    candidates=[k for k,v in states.items() if not v["valid"] and v["contacts"]]
-    if candidates:
-        selected=candidates[0];q=list(poses[selected]);spin(.6)
-        result["negativeControlSource"]="archived_table_tool_contact"
-    else:
-        selected="synthetic";q=original_q.copy();spin(.4)
-        fkr=GetPositionFK.Request();fkr.header.frame_id="world";fkr.fk_link_names=["link7"]
-        fkr.robot_state.is_diff=True;fkr.robot_state.joint_state.name=names;fkr.robot_state.joint_state.position=q
-        fka=call(fk,fkr)
-        assert fka.error_code.val==1 and len(fka.pose_stamped)==1
-        obstacle=CollisionObject(id="vision_lab_collision_negative_control",operation=CollisionObject.ADD)
-        obstacle.header.frame_id="world";obstacle.pose.position=fka.pose_stamped[0].pose.position
-        obstacle.pose.orientation.w=1.
-        obstacle.primitives=[SolidPrimitive(type=SolidPrimitive.BOX,dimensions=[.12,.12,.12])]
-        obstacle.primitive_poses=[Pose()];obstacle.primitive_poses[0].orientation.w=1.
-        change=PlanningScene();change.is_diff=True;change.robot_state.is_diff=True
-        change.world.collision_objects=[obstacle];apply_diff(change)
-        result["negativeControlSource"]="synthetic_obstacle_on_archived_scene"
-    result["negativeControl"]=validity(q)
-    assert not result["negativeControl"]["valid"] and result["negativeControl"]["contacts"]
-    result["negativeControlPose"]=selected
-    # Servo has NO execution consumer. It runs its standard collision monitor
-    # against the same archived model and MoveGroup scene.
-    servo_params={key:params[key] for key in ("robot_description","robot_description_semantic",
-        "robot_description_kinematics","robot_description_planning") if key in params}
-    servo_params["moveit_servo"]={"move_group_name":"arm","command_in_type":"speed_units",
-        "publish_period":.02,"incoming_command_timeout":.15,"joint_topic":"/joint_states",
-        "command_out_topic":"/lab/unconnected_trajectory","cartesian_command_in_topic":"/servo_node/delta_twist_cmds",
-        "status_topic":"/servo_node/status","command_out_type":"trajectory_msgs/JointTrajectory",
-        "publish_joint_positions":True,"publish_joint_velocities":True,"publish_joint_accelerations":False,
-        "use_smoothing":False,"check_collisions":True,"check_octomap_collisions":True,
-        "is_primary_planning_scene_monitor":False,"monitored_planning_scene_topic":"/monitored_planning_scene",
-        "apply_twist_commands_about_ee_frame":True}
-    Path("servo.yaml").write_text(yaml.safe_dump({"servo_node":{"ros__parameters":servo_params}}))
-    node.create_subscription(ServoStatus,"/servo_node/status",stat,10)
-    twist=node.create_publisher(TwistStamped,"/servo_node/delta_twist_cmds",1)
-    prefix=Path(os.environ["STOCK_SERVO_PREFIX"])
-    spawn([str(prefix/"lib/moveit_servo/servo_node"),"--ros-args","-r","__node:=servo_node",
-        "--params-file",str(Path("servo.yaml").resolve())],"servo.log")
-    mode=node.create_client(ServoCommandType,"/servo_node/switch_command_type")
-    assert wait_for(lambda:mode.service_is_ready() and twist.get_subscription_count()>0,20)
-    assert call(mode,ServoCommandType.Request(command_type=ServoCommandType.Request.TWIST)).success
-    apply_diff(read_scene())
-    spin(1.)
-    deadline=time.monotonic()+3.
-    while time.monotonic()<deadline:
-        msg=TwistStamped();msg.header.frame_id="base_link";msg.header.stamp=node.get_clock().now().to_msg()
-        msg.twist.linear.z=.005
-        twist.publish(msg);spin(.05)
-    result["servoStatusCounts"]=statuses
-    result["servoCollisionHaltStatuses"]=statuses.get("5",0)
-    print("SERVO_COLLISION_STATUS",json.dumps(statuses),flush=True)
-    assert result["servoCollisionHaltStatuses"]>0,"No HALT_FOR_COLLISION observed"
+    if observed is None:
+        # Choose a known archived collision state rather than move a robot.
+        # This is fixed simulated feedback, not a trajectory or actuator command.
+        states=result["candidates"]["recent_table_tool"]["states"]
+        candidates=[k for k,v in states.items() if not v["valid"] and v["contacts"]]
+        if candidates:
+            selected=candidates[0];q=list(poses[selected]);spin(.6)
+            result["negativeControlSource"]="archived_table_tool_contact"
+        else:
+            selected="synthetic";q=original_q.copy();spin(.4)
+            fkr=GetPositionFK.Request();fkr.header.frame_id="world";fkr.fk_link_names=["link7"]
+            fkr.robot_state.is_diff=True;fkr.robot_state.joint_state.name=names;fkr.robot_state.joint_state.position=q
+            fka=call(fk,fkr)
+            assert fka.error_code.val==1 and len(fka.pose_stamped)==1
+            obstacle=CollisionObject(id="vision_lab_collision_negative_control",operation=CollisionObject.ADD)
+            obstacle.header.frame_id="world";obstacle.pose.position=fka.pose_stamped[0].pose.position
+            obstacle.pose.orientation.w=1.
+            obstacle.primitives=[SolidPrimitive(type=SolidPrimitive.BOX,dimensions=[.12,.12,.12])]
+            obstacle.primitive_poses=[Pose()];obstacle.primitive_poses[0].orientation.w=1.
+            change=PlanningScene();change.is_diff=True;change.robot_state.is_diff=True
+            change.world.collision_objects=[obstacle];apply_diff(change)
+            result["negativeControlSource"]="synthetic_obstacle_on_archived_scene"
+        result["negativeControl"]=validity(q)
+        assert not result["negativeControl"]["valid"] and result["negativeControl"]["contacts"]
+        result["negativeControlPose"]=selected
+        # Servo has NO execution consumer. It runs its standard collision monitor
+        # against the same archived model and MoveGroup scene.
+        servo_params={key:params[key] for key in ("robot_description","robot_description_semantic",
+            "robot_description_kinematics","robot_description_planning") if key in params}
+        servo_params["moveit_servo"]={"move_group_name":"arm","command_in_type":"speed_units",
+            "publish_period":.02,"incoming_command_timeout":.15,"joint_topic":"/joint_states",
+            "command_out_topic":"/lab/unconnected_trajectory","cartesian_command_in_topic":"/servo_node/delta_twist_cmds",
+            "status_topic":"/servo_node/status","command_out_type":"trajectory_msgs/JointTrajectory",
+            "publish_joint_positions":True,"publish_joint_velocities":True,"publish_joint_accelerations":False,
+            "use_smoothing":False,"check_collisions":True,"check_octomap_collisions":True,
+            "is_primary_planning_scene_monitor":False,"monitored_planning_scene_topic":"/monitored_planning_scene",
+            "apply_twist_commands_about_ee_frame":True}
+        Path("servo.yaml").write_text(yaml.safe_dump({"servo_node":{"ros__parameters":servo_params}}))
+        node.create_subscription(ServoStatus,"/servo_node/status",stat,10)
+        twist=node.create_publisher(TwistStamped,"/servo_node/delta_twist_cmds",1)
+        prefix=Path(os.environ["STOCK_SERVO_PREFIX"])
+        spawn([str(prefix/"lib/moveit_servo/servo_node"),"--ros-args","-r","__node:=servo_node",
+            "--params-file",str(Path("servo.yaml").resolve())],"servo.log")
+        mode=node.create_client(ServoCommandType,"/servo_node/switch_command_type")
+        assert wait_for(lambda:mode.service_is_ready() and twist.get_subscription_count()>0,20)
+        assert call(mode,ServoCommandType.Request(command_type=ServoCommandType.Request.TWIST)).success
+        apply_diff(read_scene())
+        spin(1.)
+        deadline=time.monotonic()+3.
+        while time.monotonic()<deadline:
+            msg=TwistStamped();msg.header.frame_id="base_link";msg.header.stamp=node.get_clock().now().to_msg()
+            msg.twist.linear.z=.005
+            twist.publish(msg);spin(.05)
+        result["servoStatusCounts"]=statuses
+        result["servoCollisionHaltStatuses"]=statuses.get("5",0)
+        print("SERVO_COLLISION_STATUS",json.dumps(statuses),flush=True)
+        assert result["servoCollisionHaltStatuses"]>0,"No HALT_FOR_COLLISION observed"
     result["status"]="PASS"
 except BaseException as e:
     result["error"]=str(e) or type(e).__name__

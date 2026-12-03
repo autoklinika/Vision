@@ -335,3 +335,49 @@ manufacturer-facing diagnostics process; replacing that physical CAN owner
 requires separate supervised acceptance. Do not revive the deleted MANUAL path.
 Physical commissioning remains BLOCKED by NERO-RECOVERY-01 and the calibrated
 station scene; the deferred issue is not resolved by the keyboard tests.
+
+## Stage 6 — physical integration preparation, read-only pose review (2026-12-03)
+
+The installed manufacturer already supplies `start_single_agx_arm_moveit.launch.py`.
+It composes the stock driver and MoveIt demo with standard JTC, vendor
+`feedback/joint_states`, `feedback/motor_status`, `feedback/arm_status`,
+`control/joint_states` and `enable_agx_arm`, `control_enable`, `emergency_stop`
+services. No custom physical driver or additional control layer is required.
+The combined launcher is NOT a safe commissioning default: `auto_enable`
+defaults true, and `auto_control_gate=false` selects an initially open gate.
+The optional automatic gate follows the trajectory action execution status;
+it must not be assumed to provide admission for the Servo topic stream.
+The recovery re-enable defect remains unresolved. The physical stock driver
+was not launched or connected to CAN and the existing diagnostics owner
+was not restarted or replaced.
+
+Added optional `VISION_SIM_OBSERVATION` to the existing planning-only lab.
+It reads a fresh complete stationary seven-joint observation from the
+existing diagnostics snapshot, requires all seven drive states OFF and the
+reported control gate closed, and rejects stale observations. It waits at
+most three seconds for a sample whose component timestamps are each under
+one second old. It copies only the measured pose to the isolated ROS domain;
+no live-domain ROS subscriptions, Servo command publisher, trajectory
+controller or physical driver are started in this mode. This is a geometry
+review, not an actuator admission mechanism. The physical observation and
+scene binaries remain private on the NVMe host.
+
+Result: live pose captured with 64.4 ms joint-observation age; 9/9 vendor
+collision meshes verified, standard MoveIt FK to tcp_link PASS, bare model
+valid and both selected historical scene candidates valid at the captured
+pose (no reported contacts). The older candidate for this run is the
+archived ETC3 74 mm scene, not an assertion that the earlier flange/tool
+contact finding has been resolved. Both candidates have empty OctoMap;
+calibration, current tool geometry, TCP and clearances remain unapproved.
+The original negative-control code is unchanged; this observation-only
+mode intentionally does not send even simulated Servo commands.
+The first attempt rejected an older parameter sample; the bounded fresh
+snapshot wait fixed the lab acquisition without relaxing the age threshold.
+Physical CAN TX 132 -> 132, all seven drives remained OFF at the final
+observation, control gate closed, all lab processes stopped. Syntax and
+Git diff checks PASS. No physical commands, installation or deployment.
+
+Next gate: independently confirm as-built table, flange/tool/TCP geometry,
+resolve supported vendor recovery policy and verify physical HOLD before
+commissioning. Stage 6 prepares the model/interface boundary, not a physical
+motion adapter. Physical execution remains BLOCKED.
