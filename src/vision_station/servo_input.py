@@ -63,6 +63,44 @@ def valid_drive_intent(value):
             and 0 <= time.time_ns() // 1_000_000 - value["sentAt"] <= 1000)
 
 
+def vendor_gate_request(invoke, acknowledge, enabled):
+    """Use the stock SetBool service; an acknowledgement is not safety feedback."""
+    from std_srvs.srv import SetBool
+
+    if type(enabled) is not bool:
+        raise ValueError("invalid vendor gate request")
+    acknowledge(None)
+    response = invoke("control_enable", SetBool.Request(data=enabled))
+    if response is None or response.success is not True:
+        raise RuntimeError("Vendor rejected gate request")
+    acknowledge(enabled)
+
+
+def vendor_drive_action(action, *, invoke, acknowledge_gate, confirm_drives):
+    """Shared vendor service calls, with no ROS node, clients, or retry loop.
+
+    The caller must establish the commissioning prerequisites. This is used
+    by the existing isolated test fixture only until physical commissioning
+    is accepted. ENABLE deliberately does not open the motion gate.
+    """
+    from std_srvs.srv import Empty, SetBool
+
+    if action not in DRIVE_ACTIONS:
+        raise ValueError("Unknown action")
+    if action in ("HOLD", "DISABLE"):
+        vendor_gate_request(invoke, acknowledge_gate, False)
+    if action == "HOLD":
+        if invoke("emergency_stop", Empty.Request()) is None:
+            raise RuntimeError("Vendor HOLD outcome unknown")
+        # Empty acknowledges only receipt, not stopping or holding position.
+        return
+    enabled = action == "ENABLE"
+    response = invoke("enable_agx_arm", SetBool.Request(data=enabled))
+    if response is None or response.success is not True:
+        raise RuntimeError("Vendor drive request failed")
+    confirm_drives(enabled)
+
+
 def valid_manual_dev_report(value):
     return (type(value) is dict and value.get("schema") == MANUAL_DEV_SCHEMA
             and value.get("drive") is None

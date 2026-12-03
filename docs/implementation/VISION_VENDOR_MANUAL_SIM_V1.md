@@ -676,3 +676,30 @@ read-only checks; leave the physical execution route disconnected and
 do not initiate a powered CAN-loss/recovery trial. No runtime, driver,
 production deployment, or actuator configuration change is made by
 this documentation update.
+
+## Shared stock drive-service requests (2026-12-03)
+
+Extracted the existing ENABLE/HOLD/DISABLE service request construction
+and sequencing into the existing servo_input module. It uses standard
+ROS 2 SetBool and Empty request types, supplied service invocation and
+feedback confirmation callbacks, and introduces no ROS node or transport.
+The prior isolated fixture now reuses these functions. The shared ENABLE
+operation does not open the motion gate; the existing fixture explicitly
+opens it only in its isolated test environment. HOLD closes the gate
+before requesting the vendor stop, and does not infer a confirmed
+physical hold from the Empty response. Explicit DISABLE closes the gate
+and requires the caller's independent drive-state confirmation. A rejected
+or uncertain request does not trigger automatic retries. This preserves
+the existing fixture sequencing, including stopping the sequence on
+unconfirmed gate closure; that behavior is not a validated physical
+emergency-stop strategy.
+
+Unit tests using the installed ROS Jazzy service message classes and mock
+invocations: 10/10 PASS. Existing targeted MANUAL API/Core tests:
+11/11 PASS, including explicit rejection of all three drive intents on
+physical DEV drive paths. No VirtualBus run, motion publication,
+physical drive-service call, new physical drive endpoint, runtime
+configuration change, or production restart was performed. The physical
+MANUAL capability still reports drive=null. This is code-level preparation,
+not an integrated physical drive-control route or hardware acceptance.
+NERO-RECOVERY-01 remains a commissioning blocker.

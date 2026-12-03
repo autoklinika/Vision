@@ -32,6 +32,7 @@ from moveit_msgs.srv import GetPlanningScene, ApplyPlanningScene
 from vision_station.host import CoreHost
 from vision_station.server import CoreServer
 from vision_station.client import RemoteStationOwner
+from vision_station.servo_input import vendor_drive_action, vendor_gate_request
 from vision_api.identity import IdentityStore, provision_account
 from vision_api.station import StationApplication
 from waitress import create_server
@@ -211,13 +212,15 @@ try:
         if not done.wait(timeout):
             raise RuntimeError("Vendor service outcome unknown; no retry")
         return future.result()
-    def set_gate(value):
+    def acknowledge_gate(value):
         global gate_ack
-        gate_ack=None
-        response=service(gate_service,SetBool.Request(data=value))
-        if not response.success:
-            raise RuntimeError("Vendor rejected gate request")
         gate_ack=value
+    vendor_clients={"enable_agx_arm":enable_service, "control_enable":gate_service,
+                    "emergency_stop":stop_service}
+    def invoke_vendor(name, request):
+        return service(vendor_clients[name], request)
+    def set_gate(value):
+        vendor_gate_request(invoke_vendor, acknowledge_gate, value)
     def wait_drives(value):
         deadline=time.monotonic()+1.5
         while time.monotonic()<deadline:
@@ -233,24 +236,11 @@ try:
                 raise RuntimeError("Enable requires confirmed disabled drives and closed gate")
             if diff(feedback_pose(),pose())>=.001 or not statuses.get("0",0):
                 raise RuntimeError("Vendor JTC and joint feedback not synchronized")
-            response=service(enable_service,SetBool.Request(data=True))
-            if not response.success:
-                raise RuntimeError("Vendor enable failed")
-            wait_drives(True)
+        vendor_drive_action(action, invoke=invoke_vendor, acknowledge_gate=acknowledge_gate,
+                            confirm_drives=wait_drives)
+        if action=="ENABLE":
+            # The existing isolated mock fixture alone opens the gate.
             set_gate(True)
-        elif action=="HOLD":
-            set_gate(False)
-            service(stop_service,Empty.Request())
-            # Empty has no result. Only gate acknowledgement and later
-            # observed feedback are reported; no claimed HOLD confirmation.
-        elif action=="DISABLE":
-            set_gate(False)
-            response=service(enable_service,SetBool.Request(data=False))
-            if not response.success:
-                raise RuntimeError("Vendor disable failed")
-            wait_drives(False)
-        else:
-            raise ValueError("Unknown action")
         value=drive_read()
         drive_calls.append({"action":action,"feedback":value})
         return value

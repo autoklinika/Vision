@@ -107,10 +107,19 @@ class ManualDevServoTests(unittest.TestCase):
                     headers={"REMOTE_ADDR":"127.0.0.1","HTTP_ORIGIN":"https://station.example"})["status"],403)
                 self.assertEqual(req(method="POST",cookie=cookie,headers={"REMOTE_ADDR":"127.0.0.1"},
                     value=self.intent(instance))["status"],403)
-                self.assertTrue(req(cookie=cookie,headers=HEADERS)["json"]["available"])
+                capability=req(cookie=cookie,headers=HEADERS)["json"]
+                self.assertTrue(capability["available"])
+                self.assertIsNone(capability["drive"])
                 self.assertEqual(req(method="POST",cookie=cookie,headers=HEADERS,value=self.intent(instance))["status"],200)
                 pub.publish.assert_called_once()
-                self.assertEqual(req("/api/v1/simulation/drive",method="POST",cookie=cookie,
-                    headers=HEADERS,value={"action":"ENABLE"})["status"],405)
+                # No drive action is reachable from the commissioned-off DEV.
+                for path in ("/api/v1/simulation/drive", "/api/v1/devices/nero/drive",
+                             PATH+"/drive"):
+                    for action in ("ENABLE", "HOLD", "DISABLE"):
+                        self.assertEqual(req(path,method="POST",cookie=cookie,
+                            headers=HEADERS,value={"instanceId":instance,"action":action,
+                                                   "sentAt":time.time_ns()//1_000_000})["status"],405)
+                self.assertIsNone(req(cookie=cookie,headers=HEADERS)["json"]["drive"])
+                pub.publish.assert_called_once()
             finally:
                 server.shutdown();thread.join()
