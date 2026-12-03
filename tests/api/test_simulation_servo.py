@@ -56,6 +56,16 @@ class SimulationServoTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CoreHost(Path(root) / "library", session_root=root, simulation_twist=Mock())
 
+    def test_simulation_cannot_share_physical_station_composition(self):
+        with tempfile.TemporaryDirectory() as root:
+            for option in ("nero_directory", "nero_history_directory", "nero_clear_transport",
+                           "luxonis_directory", "luxonis_ir", "composition_factory"):
+                publish = Mock()
+                with self.subTest(option=option), self.assertRaises(ValueError):
+                    CoreHost(Path(root) / "library", simulation_twist=publish,
+                             **{option: Mock()})
+                publish.assert_not_called()
+
     def test_core_drops_foreign_stale_and_contended_input(self):
         with tempfile.TemporaryDirectory() as root:
             publish = Mock()

@@ -381,3 +381,23 @@ Next gate: independently confirm as-built table, flange/tool/TCP geometry,
 resolve supported vendor recovery policy and verify physical HOLD before
 commissioning. Stage 6 prepares the model/interface boundary, not a physical
 motion adapter. Physical execution remains BLOCKED.
+
+## DEV integration — 2026-12-03
+
+The owner directed an end to further VirtualBus experiments and transition
+ to physical DEV using existing manufacturer programs. PR #81 (cleaned
+ diagnostics) and PR #83 were combined only on the separate integration
+ branch. The existing NERO module displays the actual observer data and a
+ MANUAL tab with the shared keyboard legend. Physical ENABLE/HOLD/DISABLE
+ are explicitly unavailable. No actuator backend or additional driver is
+ introduced. Simulation remains isolated and is rejected if the Core is
+ configured with physical station observers or transports. No simulation
+ endpoint is enabled by the existing DEV application.
+
+Regression: API 256/256 plus one targeted physical/simulation isolation
+ test, Core 631/631, GUI 90/90, TypeScript, lint and station build PASS.
+ Stock manufacturer launch arguments inspected without launching the driver.
+ The installed diagnostic owner still uses its previous guarded read-only
+ process; physical ownership transfer and independent hardware safety
+ acceptance are outstanding. Do not equate the read-only MANUAL tab with
+ working physical motion. No further VirtualBus experiments in this stage.

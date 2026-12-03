@@ -14,6 +14,19 @@ const axes = [
 ] as const;
 const keys = new Set<string>(axes.flatMap(axis=>[axis.positive[0],axis.negative[0]]));
 
+/** Shared key legend. No event handlers or hardware access. */
+export function NeroManualKeyMap({heldKey=null}:{heldKey?:string|null}) {
+  const {t}=useTranslation();
+  return <table className="nero-manual-keys">
+        <thead><tr><th scope="col">{t('Axis')}</th><th scope="col">−</th><th scope="col">+</th></tr></thead>
+        <tbody>{axes.map(axis=><tr key={axis.name}><th scope="row">{axis.name}</th>
+          {[axis.negative,axis.positive].map(([code,label])=><td key={code}>
+            <kbd data-input-key={code} data-held={heldKey===code}>{label}</kbd>
+          </td>)}
+        </tr>)}</tbody>
+      </table>;
+}
+
 /** A local simulation input panel, not a robot driver or physical commissioning UI. */
 export function NeroSimulationContent({station, active, children}: {station: StationPresentation; active: boolean; children: ReactNode}) {
   const {t}=useTranslation();
@@ -138,14 +151,7 @@ export function NeroSimulationContent({station, active, children}: {station: Sta
       data-focused={focused&&movementReady} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}>
       <strong>{t('Hold a motion key in simulation')}</strong>
       <p>{t('Reference frame: robot base (base_link)')}</p>
-      <table className="nero-manual-keys">
-        <thead><tr><th scope="col">{t('Axis')}</th><th scope="col">−</th><th scope="col">+</th></tr></thead>
-        <tbody>{axes.map(axis=><tr key={axis.name}><th scope="row">{axis.name}</th>
-          {[axis.negative,axis.positive].map(([code,label])=><td key={code}>
-            <kbd data-input-key={code} data-held={heldKey===code}>{label}</kbd>
-          </td>)}
-        </tr>)}</tbody>
-      </table>
+      <NeroManualKeyMap heldKey={heldKey}/>
       <p data-testid="simulation-keyboard-status">{!movementReady || !speedValid ? t('Keyboard input unavailable') :
         heldKey!==null ? t('Key held — input request only') : focused ? t('Keyboard focused — ready for input') : t('Focus keyboard input')}</p>
       <p>{t('Release the key to stop. MoveIt Servo owns the input timeout.')}</p>
