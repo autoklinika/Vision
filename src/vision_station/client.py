@@ -9,7 +9,7 @@ from vision_api.library_reports import (validate_library_report, validate_librar
 from vision_api.reports import _timestamp, validate_session_report, validate_events_report
 from vision_api.station_owner import NoActiveSession
 from .inspection import InspectionRejected, validate_inspection_report
-from .servo_input import valid_report as valid_servo_report
+from .servo_input import valid_report as valid_servo_report, valid_manual_dev_report
 from .luxonis import validate_luxonis_report
 from .nero import validate_nero_report
 from .nero_diagnostics import validate_report as validate_nero_diagnostics
@@ -131,6 +131,12 @@ class RemoteStationOwner:
                 or report["throughSequence"] != through):
             raise ReportUnavailable()
         return report
+
+    def manual_dev_servo_report(self):
+        return self._read("manual_dev_servo", {}, valid_manual_dev_report)
+
+    def manual_dev_servo_input(self, intent):
+        return self._read("manual_dev_servo_input", intent, valid_manual_dev_report)
 
     def simulation_servo_report(self):
         return self._read("simulation_servo", {}, valid_servo_report)

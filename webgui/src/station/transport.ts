@@ -178,6 +178,20 @@ function isSimulationServoReport(value: unknown): value is SimulationServoReport
       && value.drive.enabled.every(x=>x===null||typeof x==='boolean')
       && (value.drive.gateAcknowledged===null||typeof value.drive.gateAcknowledged==='boolean')));
 }
+export type ManualDevServoReport = Readonly<Omit<SimulationServoReport,'schema'|'drive'> & {schema: 'vision.api.manual-dev-servo.v1'; drive: null}>;
+function isManualDevServoReport(value:unknown):value is ManualDevServoReport {
+  return record(value,['schema','source','instanceId','available','drive'])
+    && value.schema==='vision.api.manual-dev-servo.v1' && value.drive===null
+    && isSimulationServoReport({...value,schema:'vision.api.simulation-servo.v1'});
+}
+export function readManualDevServo(): Promise<StationResult<ManualDevServoReport>> {
+  return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport);
+}
+export function sendManualDevServo(instanceId:string,key:string|null,linearMmS:number,angularDegS:number):Promise<StationResult<ManualDevServoReport>> {
+  return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport,
+    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+}
+
 export function readSimulationServo(): Promise<StationResult<SimulationServoReport>> {
   return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport);
 }

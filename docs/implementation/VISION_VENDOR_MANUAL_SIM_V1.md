@@ -478,3 +478,70 @@ acceptance, and the minimal existing Core-to-Servo physical input binding.
 The NERO-RECOVERY-01 issue remains open; physical motion is not authorized.
 The WebGUI physical MANUAL still has no active execution route. No new
 motion transport, custom kinematics or vendor source changes were made.
+
+## Physical DEV — synchronized stock JTC and local Core input (2026-12-03)
+
+**Vendor-first decision.** AgileX's stock Xacro already implements
+`initial_positions_file` and ros2_control's GenericSystem already supports
+`initial_value`. The current stock demo launcher does not expose the file
+argument. The one-shot `tools/ros2/prepare_nero_dev_initial_positions.py`
+therefore prepares a private configuration-only ament prefix on the VENTUNO
+NVMe: a copy of the stock MoveIt package share with only the seven initial
+values changed from fresh, stationary, drive-OFF factory feedback. It neither
+publishes ROS commands nor invokes CAN or drive services. Prepend the new
+prefix to AMENT_PREFIX_PATH for the existing DEV MoveIt/Servo launch only;
+the installed vendor package remains unchanged. Keep follow=true, actual
+feedback, the disconnected broadcaster output, auto_control_gate=false and
+allow_trajectory_execution=false. Generate a fresh private prefix before a
+subsequent startup if the physical pose may have changed; never commit the
+captured positions. Servo receives the same model, with the existing collision
+parameters and the standard TWIST selection. This is initial alignment of the
+disconnected GenericSystem, not a continuous hardware-state interface.
+
+**Input binding.** The existing keyboard panel and its six-axis mapping,
+SI conversion, single-key cadence, original timestamp, release/blur zero
+and Servo's 150 ms input timeout are reused. The separate opt-in
+`--manual-dev-servo` Core flag and `manual_dev_servo=True` station API
+option enable only `/api/v1/devices/nero/manual` in the local operator DEV
+origin (127.0.0.1:18493). Core has one direct standard TwistStamped
+publisher to /vision_motion_dev/servo_node/delta_twist_cmds, frame base_link.
+It publishes once per accepted input, not a trajectory or hardware command.
+Fresh existing NERO observation must show seven drives OFF, auto_enable=false
+and control_enabled=false; the expected ROS graph must show disconnected
+physical execution. No physical enable, HOLD, DISABLE or trajectory service
+is exposed. No new daemon, CAN owner, motion loop, kinematics or bridge.
+Normal production configuration remains disabled. The private DEV launcher
+sources ROS Jazzy and passes domain 181 and localhost-only discovery to Core,
+with ROS log directories on NVMe. The station frontend build must use
+`VITE_VISION_DEPLOYMENT=station npm run build`.
+
+**Measured DEV acceptance (disconnected execution only).**
+- Actual seven-joint feedback versus GenericSystem/JTC feedback/reference:
+  max error 0 rad after standard initial-value startup.
+- 11/11 MANUAL API/Core tests, including all 12 directions, timestamp,
+  operator and origin rejection, disabled physical drive route; TypeScript
+  and station build PASS. The ordinary Vite build was initially rejected by
+  the station marker validation; the required station build resolved it.
+- DEV HTTP 200; anonymous MANUAL HTTP 401; actual Core capability available.
+- On actual VENTUNO Core socket and live Servo/JTC, a one-off in-process API
+  test using an isolated temporary operator identity accepted 12/12
+  directions and 48/48 requests, including zero releases. Median/max API
+  call 19.9/41.7 ms. 262 Servo status samples, all code 0; 1043 JTC samples.
+  JTC reference responded (max delta about 0.003834 rad on the disconnected
+  GenericSystem). Actual NERO position change 0 rad; CAN TX 133 -> 133.
+  This was not an operator browser keypress or physical-motion test.
+- After the input trial, confirmed unchanged live physical feedback and
+  reinitialized the standard controller from the private initial values.
+  Final JTC feedback/reference errors 0 rad, TWIST mode selected, Core
+  capability available, all seven drives OFF and CAN TX 133. The initial
+  read-only graph check counted its own verification subscriber; a separate
+  check without that subscriber confirmed zero subscribers on the disconnected
+  output and zero publishers on all eight vendor motion topics.
+
+**Not accepted for physical execution:** the live planning scene still has
+zero world objects, zero attached objects and zero OctoMap bytes. Collision
+checking remains enabled; the as-built tool/table scene and local independent
+protective conditions require confirmation. NERO-RECOVERY-01 remains open.
+Physical execution stays disconnected and no local physical movement or drive
+activation was requested. Operator kiosk keypress acceptance is still pending.
+No production service changes or merge to main.

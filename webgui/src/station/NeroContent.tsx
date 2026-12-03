@@ -3,7 +3,7 @@ import {AppsRegular} from '@fluentui/react-icons';
 import {useEffect,useState} from 'react';
 import type {StationPresentation} from './client';
 import {readNero} from './transport';
-import {NeroManualKeyMap} from './NeroSimulationContent';
+import {NeroManualKeyMap,NeroSimulationContent} from './NeroSimulationContent';
 import {NeroDiagnostics,NeroFaultHistory} from './NeroDiagnostics';
 import {NERO_AGE,NERO_JOINTS,NERO_FAULTS} from './neroContract';
 import type {NeroReport} from './neroContract';
@@ -90,7 +90,11 @@ export function NeroContent({station,active}:{station:StationPresentation;active
    </TabList>
    {view==="diagnostics"&&<NeroDiagnostics key={owner} station={station} active={enabled}/>}
    {view==="history"&&<NeroFaultHistory key={owner} station={station} active={enabled}/>}
-   {view==="manual"&&<section className="nero-manual-panel" aria-label={t('NERO MANUAL — physical DEV')}>
+   {view==="manual"&&<NeroSimulationContent station={station} active={enabled} physicalDev physicalSummary={<>
+     <p>{t('Drive enable feedback')}: {driveText}</p>
+     <p>{t('External control enabled')}: {parameter('control_enabled')}</p>
+     <div className="nero-planned"><Button disabled>ENABLE</Button><Button disabled>HOLD</Button><Button disabled>DISABLE</Button></div>
+   </>}><section className="nero-manual-panel" aria-label={t('NERO MANUAL — physical DEV')}>
      <h2>{t('NERO MANUAL — physical DEV')}</h2>
      <MessageBar intent="warning"><MessageBarBody>{t('Physical motion unavailable. Physical integration and supervised acceptance are pending.')}</MessageBarBody></MessageBar>
      <p>{t('Drive enable feedback')}: {driveText}</p>
@@ -98,7 +102,7 @@ export function NeroContent({station,active}:{station:StationPresentation;active
      <div className="nero-planned"><Button disabled>ENABLE</Button><Button disabled>HOLD</Button><Button disabled>DISABLE</Button></div>
      <p>{t('Reference frame: robot base (base_link)')}</p>
      <NeroManualKeyMap/>
-   </section>}
+   </section></NeroSimulationContent>}
    {view==="telemetry"&&<>
    <section aria-label={t('Joint telemetry')}>
     <div className="luxonis-section-heading"><div><h2>{t('Joint telemetry')}</h2><p>{t('Actual ROS 2 feedback · J1–J7 · read only')}</p></div></div>

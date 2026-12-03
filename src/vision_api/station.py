@@ -114,13 +114,16 @@ def _origins(values):
 class StationApplication:
     """Authentication is enforced before accessing any protected owner. Session commands also require operator permission."""
 
-    def __init__(self, *, identity, owner, dist_root, origins, simulation_servo=False):
+    def __init__(self, *, identity, owner, dist_root, origins, simulation_servo=False, manual_dev_servo=False):
         self.identity = identity
         self.owner = owner
         self.origins = _origins(origins)
         if simulation_servo and (len(self.origins) != 1 or not next(iter(self.origins.values())).startswith("http://127.0.0.1:")):
             raise ValueError("simulation requires an isolated loopback listener")
         self.simulation_servo = simulation_servo is True
+        if manual_dev_servo and (simulation_servo or "http://127.0.0.1:18493" not in self.origins.values()):
+            raise ValueError("MANUAL DEV requires the explicit local DEV origin")
+        self.manual_dev_servo = manual_dev_servo is True
         self.static = _load_static(dist_root)
 
     @staticmethod
@@ -251,6 +254,19 @@ class StationApplication:
                 or environ.get("HTTP_SEC_FETCH_SITE") not in (None, "same-origin", "none")):
             return self._error(start_response, 403, "ORIGIN_REJECTED", head=head)
         secure = origin.startswith("https://")
+        if self.manual_dev_servo and target == "/api/v1/devices/nero/manual" and method in ("GET", "POST"):
+            if origin != "http://127.0.0.1:18493" or environ.get("REMOTE_ADDR") != "127.0.0.1":
+                return self._error(start_response, 403, "OPERATOR_REQUIRED")
+            identity = self._authorize(environ, touch=False)
+            if identity["role"] != "operator":
+                return self._error(start_response, 403, "OPERATOR_REQUIRED")
+            if method == "GET":
+                return self._json(start_response, 200, self.owner.manual_dev_servo_report())
+            if environ.get("HTTP_ORIGIN") != origin or environ.get("HTTP_X_VISION_CLIENT") != "webgui":
+                return self._error(start_response, 403, "ORIGIN_REJECTED")
+            from vision_station.servo_input import FIELDS as SERVO_FIELDS
+            intent = self._body(environ, SERVO_FIELDS, 512)
+            return self._json(start_response, 200, self.owner.manual_dev_servo_input(intent))
         if self.simulation_servo and (target == "/api/v1/simulation/servo" and method in ("GET", "POST")
                 or target == "/api/v1/simulation/drive" and method == "POST"):
             if environ.get("REMOTE_ADDR") != "127.0.0.1":

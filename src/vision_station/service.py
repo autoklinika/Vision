@@ -25,7 +25,13 @@ def main(argv=None, *, composition=None, catalog_dir=None, diagnostics=None, rev
     parser.add_argument("--luxonis-directory", help="Private volatile read-only Luxonis observer directory.")
     parser.add_argument("--luxonis-ir-control", action="store_true", help="Explicitly enable standalone camera IR control.")
     parser.add_argument("--luxonis-ir-idle-socket", help="Optional separate Core read-only idle interlock (required in DEV).")
+    parser.add_argument("--manual-dev-servo", action="store_true",
+                        help="Disconnected local physical DEV TwistStamped input only.")
     args = parser.parse_args(argv)
+    if args.manual_dev_servo and (not args.nero_directory or args.session_root or composition is not None
+                                  or composition_factory is not None or review_authority is not None
+                                  or args.nero_clear_overlay or args.diagnostics_disabled):
+        parser.error("MANUAL DEV requires read-only NERO diagnostics without inspection or drive controls")
     if args.luxonis_ir_control and (not args.luxonis_directory or args.diagnostics_disabled):
         parser.error("IR control requires the configured Luxonis observer")
     if args.luxonis_ir_idle_socket and not args.luxonis_ir_control:
@@ -46,11 +52,17 @@ def main(argv=None, *, composition=None, catalog_dir=None, diagnostics=None, rev
     def stop(_signal, _frame):
         raise KeyboardInterrupt()
     signal.signal(signal.SIGTERM, stop)
+    manual_dev_twist = None
+    if args.manual_dev_servo:
+        from .servo_input import DevServoPublisher
+        manual_dev_twist = DevServoPublisher()
     try:
         server = CoreServer(args.socket, host_factory=lambda: CoreHost(
             args.library_root, session_root=args.session_root, composition=composition,
-            catalog_dir=catalog_dir, review_authority=review_authority, composition_factory=composition_factory, nero_directory=args.nero_directory, nero_history_directory=args.nero_history_directory, nero_clear_transport=RosClearTransport(args.nero_clear_overlay,args.nero_clear_ros_directory) if args.nero_clear_overlay else None, nero_clear_interlock=RemoteStationOwner(args.nero_clear_idle_socket).station_report if args.nero_clear_idle_socket else None, luxonis_directory=args.luxonis_directory, luxonis_ir=IRController() if args.luxonis_ir_control else None, luxonis_ir_interlock=RemoteStationOwner(args.luxonis_ir_idle_socket).station_report if args.luxonis_ir_idle_socket else None, diagnostics=(lambda: ()) if args.diagnostics_disabled else diagnostics))
+            catalog_dir=catalog_dir, review_authority=review_authority, composition_factory=composition_factory, nero_directory=args.nero_directory, nero_history_directory=args.nero_history_directory, nero_clear_transport=RosClearTransport(args.nero_clear_overlay,args.nero_clear_ros_directory) if args.nero_clear_overlay else None, nero_clear_interlock=RemoteStationOwner(args.nero_clear_idle_socket).station_report if args.nero_clear_idle_socket else None, luxonis_directory=args.luxonis_directory, luxonis_ir=IRController() if args.luxonis_ir_control else None, luxonis_ir_interlock=RemoteStationOwner(args.luxonis_ir_idle_socket).station_report if args.luxonis_ir_idle_socket else None, diagnostics=(lambda: ()) if args.diagnostics_disabled else diagnostics, manual_dev_twist=manual_dev_twist))
     except Exception:
+        if manual_dev_twist is not None:
+            manual_dev_twist.close()
         parser.exit(1, "Core station configuration rejected; check private paths and ownership.\n")
     try:
         print("VISION_CORE_SERVICE_STARTED state=NO_ACTIVE_SESSION readiness=UNKNOWN", flush=True)
@@ -59,6 +71,8 @@ def main(argv=None, *, composition=None, catalog_dir=None, diagnostics=None, rev
         pass
     finally:
         server.server_close()
+        if manual_dev_twist is not None:
+            manual_dev_twist.close()
 
 
 if __name__ == "__main__":

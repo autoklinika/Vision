@@ -32,6 +32,10 @@ def dispatch(host, request):
         raise ValueError("legacy request too large")
     if operation == "station" and not query:
         return host.station_report()
+    if operation == "manual_dev_servo" and not query:
+        return host.manual_dev_servo_report()
+    if operation == "manual_dev_servo_input":
+        return host.manual_dev_servo_input(query)
     if operation == "simulation_servo" and not query:
         return host.simulation_servo_report()
     if operation == "simulation_servo_input":

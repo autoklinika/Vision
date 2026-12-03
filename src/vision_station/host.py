@@ -7,7 +7,7 @@ from vision_modules.ecu_library_backend import ECULibraryService
 from vision_runtime import VisionRuntimeCoordinator
 from .inspection import InspectionOwner, InspectionRejected
 from .draft_editor import DraftEditor, DraftConflict, EDITOR_LOCK_TIMEOUT
-from .servo_input import velocity, valid_drive, valid_drive_intent
+from .servo_input import velocity, valid_drive, valid_drive_intent, MANUAL_DEV_SCHEMA, disconnected_feedback
 from .luxonis import LuxonisMonitor
 from .nero import NeroMonitor
 from .nero_diagnostics import projection
@@ -27,11 +27,17 @@ class CoreHost:
     Neither attachment nor cleanup is exposed by the private read protocol.
     """
 
-    def __init__(self, library_root, *, composition=None, session_root=None, diagnostics=None, catalog_dir=None, review_authority=None, composition_factory=None, luxonis_directory=None, luxonis_ir=None, luxonis_ir_interlock=None, nero_directory=None, nero_history_directory=None, nero_clear_transport=None, nero_clear_interlock=None, simulation_twist=None, simulation_drive=None):
+    def __init__(self, library_root, *, composition=None, session_root=None, diagnostics=None, catalog_dir=None, review_authority=None, composition_factory=None, luxonis_directory=None, luxonis_ir=None, luxonis_ir_interlock=None, nero_directory=None, nero_history_directory=None, nero_clear_transport=None, nero_clear_interlock=None, simulation_twist=None, simulation_drive=None, manual_dev_twist=None):
         if simulation_twist is not None and (not callable(simulation_twist) or any(v is not None for v in (composition, session_root, composition_factory, review_authority, luxonis_directory, luxonis_ir, luxonis_ir_interlock, nero_directory, nero_history_directory, nero_clear_transport, nero_clear_interlock))):
             raise ValueError("simulation input requires an isolated, inspection-free fixture")
         if simulation_drive is not None and (simulation_twist is None or not callable(simulation_drive)):
             raise ValueError("drive services require the isolated simulation fixture")
+        if manual_dev_twist is not None and (nero_directory is None or any(
+                v is not None for v in (simulation_twist, simulation_drive, composition,
+                                       session_root, composition_factory, review_authority,
+                                       nero_clear_transport, nero_clear_interlock))):
+            raise ValueError("MANUAL DEV requires disconnected physical diagnostics and no inspection")
+        self._manual_dev_twist = manual_dev_twist
         self._simulation_twist = simulation_twist
         self._simulation_drive = simulation_drive
         self.library = ECULibraryService(library_root, catalog_dir=catalog_dir)
@@ -138,8 +144,8 @@ class CoreHost:
         if not isinstance(runtime, VisionRuntimeCoordinator):
             raise ValueError("an existing Vision Runtime coordinator is required")
         with self._lifecycle_lock:
-            if self._simulation_twist is not None:
-                raise ValueError("simulation cannot attach an inspection")
+            if self._simulation_twist is not None or self._manual_dev_twist is not None:
+                raise ValueError("disconnected MANUAL cannot attach an inspection")
             if self._inspection.owned_id is not None:
                 raise ValueError("owned inspection cannot be replaced")
             view_id = self._reader.bind_core(runtime.engine)
@@ -168,6 +174,30 @@ class CoreHost:
         # Connection is independent of whether a specimen inspection exists.
         report["coreConnection"] = "CONNECTED"
         return report
+
+    def manual_dev_servo_report(self):
+        report = self.station_report()
+        available = (self._manual_dev_twist is not None
+                     and report["state"] == "NO_ACTIVE_SESSION"
+                     and self._runtime is None and self._inspection.owned_id is None
+                     and disconnected_feedback(self.nero_report())
+                     and self._manual_dev_twist.ready())
+        return {"schema": MANUAL_DEV_SCHEMA, "source": "STATION",
+                "instanceId": report["instanceId"], "available": available, "drive": None}
+
+    def manual_dev_servo_input(self, intent):
+        if not self._lifecycle_lock.acquire(blocking=False):
+            raise ReportUnavailable()
+        try:
+            values = velocity(intent)
+            report = self.manual_dev_servo_report()
+            if not report["available"] or intent["instanceId"] != report["instanceId"]:
+                raise ReportUnavailable()
+            # Exactly one direct TwistStamped. Servo owns the command timeout.
+            self._manual_dev_twist.publish(values, intent["sentAt"])
+            return report
+        finally:
+            self._lifecycle_lock.release()
 
     def simulation_servo_report(self):
         drive = self._simulation_drive(None) if self._simulation_drive is not None else None
