@@ -703,3 +703,57 @@ configuration change, or production restart was performed. The physical
 MANUAL capability still reports drive=null. This is code-level preparation,
 not an integrated physical drive-control route or hardware acceptance.
 NERO-RECOVERY-01 remains a commissioning blocker.
+
+## MANUAL button contract and stock output route — 2026-12-03
+
+The owner chose to preserve the manufacturer's existing recovery behavior
+rather than modify the vendor driver or add a restart-interlock software
+layer. NERO-RECOVERY-01 remains a documented commissioning hazard; this
+decision does not constitute a physical safety acceptance.
+
+The shared MANUAL component now has one set of functional drive-button
+handlers and a local authenticated MANUAL drive API/IPC contract. The
+existing inspection-free isolated Core fixture supplies test drive
+capabilities and exercises ENABLE/HOLD/DISABLE through that contract.
+The live physical DEV Core still has no drive-service client or callback:
+it reports drive=null, refuses drive commands, and its keyboard path
+remains disconnected. No real vendor drive call was made. This is
+interface-level integration, not physical actuation or proof of stopping.
+
+The vendor MoveIt launch already supplies the required Joint State
+Broadcaster remapping; no bridge or second CAN owner is needed. The
+reviewed route plan (not deployed to the physical graph) is:
+
+| Item | Current disconnected DEV | Intended physical composition |
+| --- | --- | --- |
+| Joint feedback source | Existing factory feedback | Same single factory feedback |
+| JTC output | Stock Joint State Broadcaster | Same stock Joint State Broadcaster |
+| control_topic | Disconnected topic | Existing factory control/joint_states input |
+| follow | true | true |
+| auto_control_gate | false | false pending physical acceptance |
+| allow_trajectory_execution | false | false for MANUAL-only development |
+
+The intended connection is a standard manufacturer launch argument,
+not a new trajectory relay. Fresh alignment, verified gate semantics,
+physical STOP/HOLD performance, model/clearance acceptance, protection
+against unintended movement and the retained vendor recovery behavior
+must be evaluated before activation. In particular the broadcaster
+publishes continuously; a disconnected test is not a physical stop test.
+
+The one-shot check_vendor_manual_route.py test launched only the vendor
+mock controller composition in a separate localhost ROS domain and
+remapped its broadcaster to a dedicated fixture sink, not the physical
+topic. The expected seven-axis JointState arrived directly from the
+stock broadcaster, with zero JTC position discrepancy, both controllers
+active, and mock GenericSystem as the only hardware. It issued no motion
+or drive request. Physical CAN TX remained 133 -> 133. The isolated
+process group was removed at the end of the test.
+
+Targeted MANUAL API/Core tests 12/12 and WebGUI transport/telemetry
+tests 5/5 PASS; TypeScript PASS. Physical DEV was rechecked:
+drive=null, 7/7 drives OFF, physical control/joint_states publishers=0,
+disconnected output subscribers=0, CAN TX=133. No change of live launch
+arguments, vendor source, production configuration or CAN ownership.
+
+WebGUI lint and isolated station build PASS; the build output was
+not installed in the running DEV or production service.

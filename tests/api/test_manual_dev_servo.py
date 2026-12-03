@@ -118,8 +118,52 @@ class ManualDevServoTests(unittest.TestCase):
                     for action in ("ENABLE", "HOLD", "DISABLE"):
                         self.assertEqual(req(path,method="POST",cookie=cookie,
                             headers=HEADERS,value={"instanceId":instance,"action":action,
-                                                   "sentAt":time.time_ns()//1_000_000})["status"],405)
+                                                   "sentAt":time.time_ns()//1_000_000})["status"],
+                                         503 if path==PATH+"/drive" else 405)
                 self.assertIsNone(req(cookie=cookie,headers=HEADERS)["json"]["drive"])
                 pub.publish.assert_called_once()
+            finally:
+                server.shutdown();thread.join()
+
+    def test_isolated_drive_fixture_through_manual_api_and_ipc(self):
+        fixture = test_station.StationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        state={"enabled":[False]*7,"gateAcknowledged":False}
+        actions=[]
+        def vendor(action):
+            if action is not None:
+                actions.append(action)
+                if action=="ENABLE":state.update(enabled=[True]*7)
+                if action=="DISABLE":state.update(enabled=[False]*7)
+                if action=="HOLD":state.update(gateAcknowledged=False)
+            return dict(state)
+        drive=Mock(side_effect=vendor)
+        host=CoreHost(fixture.root/"isolated-library",simulation_twist=Mock(),simulation_drive=drive)
+        with CoreServer(fixture.root/"ipc"/"core.sock",host) as server:
+            thread=threading.Thread(target=server.serve_forever);thread.start()
+            try:
+                owner=RemoteStationOwner(fixture.root/"ipc"/"core.sock")
+                instance=owner.station_report()["instanceId"]
+                provision_account(fixture.accounts,"devoperator",fixture.password,role="operator")
+                fixture.app=StationApplication(identity=IdentityStore(fixture.accounts),owner=owner,
+                    dist_root=fixture.dist,origins=[ORIGIN],manual_dev_servo=True)
+                def req(target=PATH,**kwargs):
+                    return fixture.request(target,host="127.0.0.1:18493",**kwargs)
+                login=req("/api/v1/auth/login",method="POST",headers=HEADERS,
+                    value={"username":"devoperator","password":fixture.password})
+                self.assertEqual(login["status"],200)
+                cookie=login["headers"]["Set-Cookie"].split(";")[0]
+                def command(action, **overrides):
+                    value={"instanceId":instance,"action":action,"sentAt":time.time_ns()//1_000_000,**overrides}
+                    return req(PATH+"/drive",method="POST",cookie=cookie,headers=HEADERS,value=value)
+                self.assertEqual(req(cookie=cookie,headers=HEADERS)["json"]["drive"],state)
+                self.assertEqual(command("ENABLE",sentAt=1)["status"],503)
+                self.assertEqual(command("ENABLE",instanceId="b"*32)["status"],503)
+                self.assertEqual(actions,[])
+                self.assertEqual(command("ENABLE")["json"]["drive"]["enabled"],[True]*7)
+                self.assertEqual(command("HOLD")["json"]["drive"]["gateAcknowledged"],False)
+                self.assertEqual(command("DISABLE")["json"]["drive"]["enabled"],[False]*7)
+                self.assertEqual(actions,["ENABLE","HOLD","DISABLE"])
             finally:
                 server.shutdown();thread.join()

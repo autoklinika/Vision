@@ -176,6 +176,10 @@ class CoreHost:
         return report
 
     def manual_dev_servo_report(self):
+        # The existing isolated drive fixture exercises the same UI/API contract.
+        # It cannot share a physical station composition (constructor guard).
+        if self._simulation_drive is not None:
+            return {**self.simulation_servo_report(), "schema": MANUAL_DEV_SCHEMA}
         report = self.station_report()
         available = (self._manual_dev_twist is not None
                      and report["state"] == "NO_ACTIVE_SESSION"
@@ -185,7 +189,14 @@ class CoreHost:
         return {"schema": MANUAL_DEV_SCHEMA, "source": "STATION",
                 "instanceId": report["instanceId"], "available": available, "drive": None}
 
+    def manual_dev_drive_command(self, intent):
+        # There is deliberately no physical drive client in the current DEV.
+        # Reuse the isolated fixture's validated command path for acceptance.
+        return {**self.simulation_drive_command(intent), "schema": MANUAL_DEV_SCHEMA}
+
     def manual_dev_servo_input(self, intent):
+        if self._simulation_drive is not None:
+            return {**self.simulation_servo_input(intent), "schema": MANUAL_DEV_SCHEMA}
         if not self._lifecycle_lock.acquire(blocking=False):
             raise ReportUnavailable()
         try:

@@ -138,6 +138,9 @@ class RemoteStationOwner:
     def manual_dev_servo_input(self, intent):
         return self._read("manual_dev_servo_input", intent, valid_manual_dev_report)
 
+    def manual_dev_drive_command(self, intent):
+        return self._read("manual_dev_drive_command", intent, valid_manual_dev_report)
+
     def simulation_servo_report(self):
         return self._read("simulation_servo", {}, valid_servo_report)
 

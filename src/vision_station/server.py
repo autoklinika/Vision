@@ -36,6 +36,8 @@ def dispatch(host, request):
         return host.manual_dev_servo_report()
     if operation == "manual_dev_servo_input":
         return host.manual_dev_servo_input(query)
+    if operation == "manual_dev_drive_command":
+        return host.manual_dev_drive_command(query)
     if operation == "simulation_servo" and not query:
         return host.simulation_servo_report()
     if operation == "simulation_servo_input":

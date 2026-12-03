@@ -178,10 +178,10 @@ function isSimulationServoReport(value: unknown): value is SimulationServoReport
       && value.drive.enabled.every(x=>x===null||typeof x==='boolean')
       && (value.drive.gateAcknowledged===null||typeof value.drive.gateAcknowledged==='boolean')));
 }
-export type ManualDevServoReport = Readonly<Omit<SimulationServoReport,'schema'|'drive'> & {schema: 'vision.api.manual-dev-servo.v1'; drive: null}>;
+export type ManualDevServoReport = Readonly<Omit<SimulationServoReport,'schema'> & {schema: 'vision.api.manual-dev-servo.v1'}>;
 function isManualDevServoReport(value:unknown):value is ManualDevServoReport {
   return record(value,['schema','source','instanceId','available','drive'])
-    && value.schema==='vision.api.manual-dev-servo.v1' && value.drive===null
+    && value.schema==='vision.api.manual-dev-servo.v1'
     && isSimulationServoReport({...value,schema:'vision.api.simulation-servo.v1'});
 }
 export function readManualDevServo(): Promise<StationResult<ManualDevServoReport>> {
@@ -190,6 +190,11 @@ export function readManualDevServo(): Promise<StationResult<ManualDevServoReport
 export function sendManualDevServo(instanceId:string,key:string|null,linearMmS:number,angularDegS:number):Promise<StationResult<ManualDevServoReport>> {
   return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport,
     JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+}
+
+export function commandManualDevDrive(instanceId:string, action:SimulationDriveAction): Promise<StationResult<ManualDevServoReport>> {
+  return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual/drive',isManualDevServoReport,
+    JSON.stringify({instanceId,action,sentAt:Date.now()}),undefined,512,12500);
 }
 
 export function readSimulationServo(): Promise<StationResult<SimulationServoReport>> {

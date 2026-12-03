@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Input, Field } from '@fluentui/react-components';
 import { useTranslation } from '../i18n/LanguageProvider';
 import type { StationPresentation } from './client';
-import { readSimulationServo, sendSimulationServo, commandSimulationDrive, readManualDevServo, sendManualDevServo, type SimulationServoReport, type ManualDevServoReport, type SimulationDriveAction } from './transport';
+import { readSimulationServo, sendSimulationServo, commandSimulationDrive, commandManualDevDrive, readManualDevServo, sendManualDevServo, type SimulationServoReport, type ManualDevServoReport, type SimulationDriveAction } from './transport';
 
 const axes = [
   {name:'X', positive:['ArrowUp','↑'], negative:['ArrowDown','↓']},
@@ -63,9 +63,9 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
   const drive = capability?.drive ?? null;
   const movementReady = ready && !busy && (drive===null || drive.gateAcknowledged===true && drive.enabled.every(v=>v===true));
   async function driveCommand(action:SimulationDriveAction) {
-    if (physicalDev || !ready || busy || drive===null || capability?.schema!=='vision.api.simulation-servo.v1') return;
+    if (!ready || busy || drive===null || !capability) return;
     setBusy(true);setNotice('');
-    const result=await commandSimulationDrive(instance,action);
+    const result=await (physicalDev ? commandManualDevDrive : commandSimulationDrive)(instance,action);
     if (result.status==='AVAILABLE' && result.report.instanceId===instance) {
       setCapability(result.report);
       setNotice(action==='HOLD' ? 'HOLD requested; check feedback. Not a safety-rated stop.' : '');
@@ -136,13 +136,16 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
     <h2>{t(title)}</h2>
     <p>{t(physicalDev?'Servo input connected. Physical execution is disconnected; no robot motion.':'Mock robot only. Physical drives are not connected to this control path.')}</p>
     {physicalDev&&physicalSummary}
-    {drive!==null && <div>
+    {physicalDev && drive===null && <p>{t('Drive controls unavailable — physical commissioning pending.')}</p>}
+    {(drive!==null || physicalDev) && <div>
+      {drive!==null && <>
       <p data-testid="simulation-drives">{t('Vendor drive feedback')}: {drive.enabled.map((v,i)=>'J'+(i+1)+': '+t(v===true?'ON':v===false?'OFF':'Unknown')).join(' · ')}</p>
       <p data-testid="simulation-gate">{t('Last vendor gate acknowledgement')}: {t(drive.gateAcknowledged===true?'Open':drive.gateAcknowledged===false?'Closed':'Unknown')}</p>
+      </>}
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-        <Button appearance="primary" disabled={busy || drive.gateAcknowledged!==false || !drive.enabled.every(v=>v===false)} onClick={()=>{void driveCommand('ENABLE');}}>ENABLE</Button>
-        <Button disabled={busy} onClick={()=>{void driveCommand('HOLD');}}>HOLD</Button>
-        <Button disabled={busy} onClick={()=>{void driveCommand('DISABLE');}}>DISABLE</Button>
+        <Button appearance="primary" disabled={busy || drive===null || drive.gateAcknowledged!==false || !drive.enabled.every(v=>v===false)} onClick={()=>{void driveCommand('ENABLE');}}>ENABLE</Button>
+        <Button disabled={busy || drive===null} onClick={()=>{void driveCommand('HOLD');}}>HOLD</Button>
+        <Button disabled={busy || drive===null} onClick={()=>{void driveCommand('DISABLE');}}>DISABLE</Button>
       </div>
     </div>}
     <div className="nero-manual-speeds">

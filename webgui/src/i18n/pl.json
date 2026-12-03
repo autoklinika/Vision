@@ -1094,5 +1094,6 @@
   "Servo input connected. Physical execution is disconnected; no robot motion.": "Wejście Servo połączone. Wyjście wykonawcze odłączone — bez ruchu robota.",
   "Enter speeds within the displayed ranges (1–5 mm/s, 1–2 °/s).": "Wpisz prędkości z podanych zakresów (1–5 mm/s, 1–2 °/s).",
   "DEV input only — physical execution disconnected.": "Wyłącznie wejście DEV — wyjście wykonawcze odłączone.",
-  "Physical motion unavailable. Physical integration and supervised acceptance are pending.": "Ruch fizyczny niedostępny. Oczekuje na integrację fizyczną i nadzorowany odbiór."
+  "Physical motion unavailable. Physical integration and supervised acceptance are pending.": "Ruch fizyczny niedostępny. Oczekuje na integrację fizyczną i nadzorowany odbiór.",
+  "Drive controls unavailable — physical commissioning pending.": "Sterowanie napędami niedostępne — oczekuje na odbiór fizyczny."
 }

@@ -254,7 +254,8 @@ class StationApplication:
                 or environ.get("HTTP_SEC_FETCH_SITE") not in (None, "same-origin", "none")):
             return self._error(start_response, 403, "ORIGIN_REJECTED", head=head)
         secure = origin.startswith("https://")
-        if self.manual_dev_servo and target == "/api/v1/devices/nero/manual" and method in ("GET", "POST"):
+        if self.manual_dev_servo and (target == "/api/v1/devices/nero/manual" and method in ("GET", "POST")
+                or target == "/api/v1/devices/nero/manual/drive" and method == "POST"):
             if origin != "http://127.0.0.1:18493" or environ.get("REMOTE_ADDR") != "127.0.0.1":
                 return self._error(start_response, 403, "OPERATOR_REQUIRED")
             identity = self._authorize(environ, touch=False)
@@ -264,6 +265,10 @@ class StationApplication:
                 return self._json(start_response, 200, self.owner.manual_dev_servo_report())
             if environ.get("HTTP_ORIGIN") != origin or environ.get("HTTP_X_VISION_CLIENT") != "webgui":
                 return self._error(start_response, 403, "ORIGIN_REJECTED")
+            if target == "/api/v1/devices/nero/manual/drive":
+                from vision_station.servo_input import DRIVE_FIELDS
+                intent = self._body(environ, DRIVE_FIELDS, 512)
+                return self._json(start_response, 200, self.owner.manual_dev_drive_command(intent))
             from vision_station.servo_input import FIELDS as SERVO_FIELDS
             intent = self._body(environ, SERVO_FIELDS, 512)
             return self._json(start_response, 200, self.owner.manual_dev_servo_input(intent))

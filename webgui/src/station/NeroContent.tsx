@@ -93,7 +93,6 @@ export function NeroContent({station,active}:{station:StationPresentation;active
    {view==="manual"&&<NeroSimulationContent station={station} active={enabled} physicalDev physicalSummary={<>
      <p>{t('Drive enable feedback')}: {driveText}</p>
      <p>{t('External control enabled')}: {parameter('control_enabled')}</p>
-     <div className="nero-planned"><Button disabled>ENABLE</Button><Button disabled>HOLD</Button><Button disabled>DISABLE</Button></div>
    </>}><section className="nero-manual-panel" aria-label={t('NERO MANUAL — physical DEV')}>
      <h2>{t('NERO MANUAL — physical DEV')}</h2>
      <MessageBar intent="warning"><MessageBarBody>{t('Physical motion unavailable. Physical integration and supervised acceptance are pending.')}</MessageBarBody></MessageBar>

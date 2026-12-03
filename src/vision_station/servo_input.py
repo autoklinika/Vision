@@ -103,7 +103,6 @@ def vendor_drive_action(action, *, invoke, acknowledge_gate, confirm_drives):
 
 def valid_manual_dev_report(value):
     return (type(value) is dict and value.get("schema") == MANUAL_DEV_SCHEMA
-            and value.get("drive") is None
             and valid_report({**value, "schema": "vision.api.simulation-servo.v1"}))
 
 
