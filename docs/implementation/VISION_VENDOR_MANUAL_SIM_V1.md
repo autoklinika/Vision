@@ -659,3 +659,20 @@ protective system's prevention of unintended restart after communication
 loss and its local acceptance have not been established. No drive service
 was called, no drive route was opened, and no new control layer was added.
 Current physical DEV remains disconnected; CAN TX unchanged at 133.
+
+## Owner clarification — laboratory protective arrangements (2026-12-03)
+
+The owner clarified that the current laboratory arrangement retains the
+Stream Deck Plus software STOP/HOLD, with direct local operator
+supervision. No additional independent hardware safety circuit is
+installed or planned for this stage. This supersedes the earlier
+assumption of an independent hardware safeguard. Software HOLD is not
+a safety-rated E-STOP or proof of a restart interlock.
+
+NERO-RECOVERY-01 remains unresolved. The decision to defer hardware
+expansion does not validate automatic recovery or authorize physical
+drive activation. Continue disconnected MANUAL integration and
+read-only checks; leave the physical execution route disconnected and
+do not initiate a powered CAN-loss/recovery trial. No runtime, driver,
+production deployment, or actuator configuration change is made by
+this documentation update.
