@@ -170,7 +170,7 @@ class StationApplication:
         return self.identity.session(token, touch=touch)
 
     @staticmethod
-    def _body(environ, expected, limit=MAX_BODY):
+    def _body(environ, expected, limit=MAX_BODY, *, allow_gate_only=False):
         length = environ.get("CONTENT_LENGTH", "")
         if (not re.fullmatch(r"[1-9][0-9]{0,6}", length) or int(length) > limit
                 or environ.get("CONTENT_TYPE", "") not in ("application/json", "application/json; charset=utf-8")
@@ -187,6 +187,9 @@ class StationApplication:
                 value[key] = item
             return value
         value = json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=unique)
+        if (allow_gate_only and type(value) is dict and value.get("gateOnly") is True
+                and set(value) == expected | {"gateOnly"}):
+            return value
         if type(value) is not dict or set(value) != expected:
             raise ValueError("invalid request")
         return value
@@ -284,7 +287,7 @@ class StationApplication:
                           else self.owner.simulation_drive_command(intent))
             else:
                 from vision_station.servo_input import FIELDS as SERVO_FIELDS
-                intent = self._body(environ, SERVO_FIELDS, 512)
+                intent = self._body(environ, SERVO_FIELDS, 512, allow_gate_only=manual_request)
                 report = (self.owner.manual_dev_servo_input(intent) if manual_request
                           else self.owner.simulation_servo_input(intent))
             return self._json(start_response, 200, report)

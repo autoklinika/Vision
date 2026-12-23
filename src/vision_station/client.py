@@ -88,7 +88,8 @@ class RemoteStationOwner:
                     raise DraftRequestInvalid()
                 if code == "IR_REJECTED":
                     raise IRRejected()
-                if code == "MOTION_SUPERSEDED_BY_HOLD" and operation == "simulation_servo_input":
+                if code == "MOTION_SUPERSEDED_BY_HOLD" and operation in (
+                        "simulation_servo_input", "manual_dev_servo_input"):
                     raise MotionSupersededByHold()
                 if code == "INSPECTION_REJECTED":
                     raise InspectionRejected()

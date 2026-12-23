@@ -188,9 +188,11 @@ function isManualDevServoReport(value:unknown):value is ManualDevServoReport {
 export function readManualDevServo(): Promise<StationResult<ManualDevServoReport>> {
   return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport);
 }
-export function sendManualDevServo(instanceId:string,key:string|null,linearMmS:number,angularDegS:number):Promise<StationResult<ManualDevServoReport>> {
-  return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport,
-    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+export function sendManualDevServo(instanceId:string,key:string|null,linearMmS:number,angularDegS:number,gateOnly=false):Promise<StationResult<ManualDevServoReport>|Readonly<{status:ServoConflict; report:null}>> {
+  // Core cannot publish velocity for gateOnly. Only its response gets extra time.
+  return request<ManualDevServoReport,ServoConflict>('/api/v1/devices/nero/manual',isManualDevServoReport,
+    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now(),...(gateOnly?{gateOnly:true}:{})}),
+    key===null ? undefined : {409:'MOTION_SUPERSEDED_BY_HOLD'},512,gateOnly ? 350 : 150);
 }
 
 export function commandManualDevDrive(instanceId:string, action:SimulationDriveAction): Promise<StationResult<ManualDevServoReport>> {

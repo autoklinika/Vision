@@ -65,9 +65,11 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
   const ready = allowed && capability?.instanceId === instance && capability.available;
   const drive = capability?.drive ?? null;
   const movementReady = ready && !busy && (physicalDev || drive===null || drive.gateAcknowledged===true && drive.enabled.every(v=>v===true));
+  const needsGate = useRef(false);
   const holdOnPress = useRef(false);
   async function driveCommand(action:SimulationDriveAction) {
     if (!allowed || (busy && !(canInterrupt && action==='HOLD')) || drive===null || !capability) return;
+    needsGate.current=false;
     const id = ++requestId.current;
     const holdRequested = action==='HOLD';
     if (holdRequested) {
@@ -84,6 +86,7 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
     const result=await (physicalDev ? commandManualDevDrive : commandSimulationDrive)(instance,action);
     if (id !== requestId.current) return;
     if (result.status==='AVAILABLE' && result.report.instanceId===instance) {
+      needsGate.current=physicalDev && action==='ENABLE' && result.report.drive?.gateAcknowledged===false;
       setCapability(result.report);
       setNotice(action==='HOLD' ? 'HOLD requested; check feedback. Not a safety-rated stop.' : '');
     } else {
@@ -110,9 +113,17 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
       if (state.pending) {if (key===null) state.zero=true; return;}
       if (key!==null && (state.stopped || state.key!==key || document.hidden || !surface.current?.contains(document.activeElement))) return;
       state.pending=true;
-      void (physicalDev ? sendManualDevServo : sendSimulationServo)(instance,key,Number(linear),Number(angular)).then(result => {
+      const generation=requestId.current;
+      const gateOnly=physicalDev && key!==null && needsGate.current;
+      const resultPromise=physicalDev
+        ? sendManualDevServo(instance,key,Number(linear),Number(angular),gateOnly)
+        : sendSimulationServo(instance,key,Number(linear),Number(angular));
+      void resultPromise.then(result => {
+        if (generation!==requestId.current) return;
+        if (gateOnly && result.status==='AVAILABLE' && result.report.instanceId===instance
+            && result.report.drive?.gateAcknowledged===true) needsGate.current=false;
         if (result.status!=='AVAILABLE' || !result.report.available || result.report.instanceId!==instance) {
-          if (!physicalDev && result.status==='MOTION_SUPERSEDED_BY_HOLD') {
+          if (result.status==='MOTION_SUPERSEDED_BY_HOLD') {
             // Preserve HOLD outcome, including any error reported by the drive request.
             const localHold = state.stopped;
             stop(false);

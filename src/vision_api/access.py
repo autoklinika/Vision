@@ -55,7 +55,7 @@ class ReportUnavailable(Exception):
 
 
 class MotionSupersededByHold(ReportUnavailable):
-    """Simulation discarded a valid motion input while HOLD was pending."""
+    """A fresh motion input lost priority to HOLD. No stop confirmation."""
 
 
 class CursorRejected(Exception):

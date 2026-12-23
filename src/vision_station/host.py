@@ -68,6 +68,7 @@ class CoreHost:
         self._lifecycle_lock = threading.RLock()
         self._simulation_hold = threading.Lock()
         self._dev_hold = threading.Lock()
+        self._dev_hold_completed_ms = -1
         # The isolated drive fixture cannot attach a runtime or own an inspection.
         # Keep inspection calls serialized without competing with simulated ENABLE.
         self._inspection_lock = (threading.RLock() if simulation_drive is not None
@@ -309,6 +310,8 @@ class CoreHost:
                         or (action in ("ENABLE", "DISABLE") and
                             drive["enabled"] != [action == "ENABLE"] * 7)):
                     raise ReportUnavailable()
+                if hold:
+                    self._dev_hold_completed_ms = time.time_ns() // 1_000_000
                 return report
             except Exception as exc:
                 if cancelled:
@@ -324,6 +327,12 @@ class CoreHost:
                 self._dev_hold.release()
 
     def manual_dev_servo_input(self, intent):
+        if type(intent) is dict and "gateOnly" in intent:
+            if not self._manual_dev_motion or intent["gateOnly"] is not True:
+                raise ReportUnavailable()
+            intent = intent.copy()
+            del intent["gateOnly"]
+            return self._connected_manual_input(intent, gate_only=True)
         if self._manual_dev_motion:
             return self._connected_manual_input(intent)
         if self._manual_dev_drive:
@@ -332,13 +341,31 @@ class CoreHost:
             return {**self.simulation_servo_input(intent), "schema": MANUAL_DEV_SCHEMA}
         return self._servo_input(intent, disconnected=True)
 
-    def _connected_manual_input(self, intent):
+    def _check_dev_hold(self, intent):
+        # A queued sample can reach Core after HOLD released its reservation.
+        pending = self._dev_hold.locked()
+        if self._manual_drive_uncertain:
+            raise ReportUnavailable()
+        if (type(intent) is dict and intent.get("instanceId") == self._reader.instance_id
+                and type(intent.get("sentAt")) is int
+                and (pending or intent["sentAt"] < self._dev_hold_completed_ms)):
+            try:
+                if any(velocity(intent)):
+                    raise MotionSupersededByHold()
+            except ValueError:
+                pass
+        if pending:
+            raise ReportUnavailable()
+
+    def _connected_manual_input(self, intent, *, gate_only=False):
         if not self._lifecycle_lock.acquire(blocking=False):
+            self._check_dev_hold(intent)
             raise ReportUnavailable()
         try:
-            if self._dev_hold.locked() or self._manual_drive_uncertain:
-                raise ReportUnavailable()
+            self._check_dev_hold(intent)
             values = velocity(intent)
+            if gate_only and (self._manual_gate_ack is not False or not any(values)):
+                raise ReportUnavailable()
             report = self.manual_dev_servo_report()
             if intent["instanceId"] != report["instanceId"]:
                 raise ReportUnavailable()
@@ -349,8 +376,7 @@ class CoreHost:
                 if not any(values):
                     return report
                 return self._open_manual_motion_gate(intent)
-            if self._dev_hold.locked() or self._manual_drive_uncertain:
-                raise ReportUnavailable()
+            self._check_dev_hold(intent)
             self._manual_dev_twist.publish(values, intent["sentAt"])
             return report
         finally:

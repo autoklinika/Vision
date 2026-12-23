@@ -6,9 +6,9 @@ Zmiana opiera się na integracji DEV z #81 i #83. Nie włącza usług na stanowi
 
 * WebGUI przekazuje intencję operatora. Po utracie odpowiedzi ruchu żąda zera. Jeśli operator zgłosi HOLD podczas przygotowania ENABLE, późna odpowiedź ENABLE nie powinna nadpisać wyniku HOLD.
 * Core rozróżnia symulację, rozłączony DEV i oddzielnie aktywowane funkcje uruchomieniowe. Domyślna konfiguracja nie daje dostępu do ruchu. W DEV wymagane są sprawdzenia tożsamości operatora, stanu sesji, telemetrii, właściciela usług i grafu ROS.
-* Przed ENABLE wykorzystywane są pauza Servo, przełączenie JTC przez controller_manager i porównanie jego stanu z pomiarem. Pierwsze świeże wejście po ENABLE służy wyłącznie do otwarcia bramki. Dopiero następna próbka może trafić do Servo.
+* Przed ENABLE wykorzystywane są pauza Servo, przełączenie JTC przez controller_manager i porównanie jego stanu z pomiarem. Pierwsze świeże wejście po ENABLE służy wyłącznie do otwarcia bramki. Po udanym ENABLE WebGUI oznacza pierwsze wejście jako gateOnly. Core odrzuca tę postać przy otwartej bramce. Limit odpowiedzi HTTP na samo otwarcie wynosi 350 ms. Ważność wejścia oraz limit odpowiedzi dla prędkości pozostają na poziomie 150 ms. Dopiero następna świeża próbka może trafić do Servo.
 * HOLD rezerwuje dostęp do Core i oczekuje na trwającą operację w granicach ważności żądania. Obsługa żąda zamknięcia bramki oraz zatrzymania usługą producenta. Nie anuluje operacji już przyjętej przez sterownik. Przy nieznanym wyniku nie należy ponawiać ENABLE.
-* Kod MOTION_SUPERSEDED_BY_HOLD dotyczy wejścia symulacji. Nie stanowi potwierdzenia HOLD w DEV. Oddzielnie trzeba sprawdzić wynik usługi, telemetrię i rzeczywisty stan stanowiska.
+* Kod MOTION_SUPERSEDED_BY_HOLD (409) oznacza odrzucenie świeżego, niezerowego wejścia przy konflikcie z HOLD w symulacji lub DEV. Nie stanowi potwierdzenia HOLD w DEV. Oddzielnie trzeba sprawdzić wynik usługi, telemetrię i rzeczywisty stan stanowiska.
 
 ## Zakres odbioru
 

@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {commandManualDevDrive,readManualDevServo} from '../src/station/transport';
+import {sendManualDevServo,commandManualDevDrive,readManualDevServo} from '../src/station/transport';
 
 const origin='http://127.0.0.1:18493';
 const instanceId='a'.repeat(32);
@@ -58,4 +58,29 @@ it('allows the vendor response budget and never repeats a timed-out request',asy
   await vi.advanceTimersByTimeAsync(55000);
   expect((await timedOut).status).toBe('UNAVAILABLE');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('waits for the gate acknowledgement only and keeps motion bounded',async()=>{
+  vi.useFakeTimers();
+  const fetch=setup();
+  for(const gate of [true,false]){
+    fetch.mockImplementationOnce((_url,options)=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>resolve(response('/api/v1/devices/nero/manual',report)),210);
+      options.signal.addEventListener('abort',()=>{clearTimeout(timer);reject(new Error('abort'));},{once:true});
+    }));
+    const result=sendManualDevServo(instanceId,'KeyG',1,1,gate);
+    expect(JSON.parse(fetch.mock.lastCall![1].body).gateOnly).toBe(gate || undefined);
+    await vi.advanceTimersByTimeAsync(220);
+    expect((await result).status).toBe(gate?'AVAILABLE':'UNAVAILABLE');
+  }
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('recognizes only typed HOLD conflicts for nonzero DEV input',async()=>{
+  const fetch=setup();
+  const code='MOTION_SUPERSEDED_BY_HOLD';
+  for(const key of ['KeyG',null]){
+    fetch.mockResolvedValueOnce(response('/api/v1/devices/nero/manual',{schema:'vision.api.error.v1',code},409));
+    expect((await sendManualDevServo(instanceId,key,1,1)).status).toBe(key?code:'UNAVAILABLE');
+  }
 });

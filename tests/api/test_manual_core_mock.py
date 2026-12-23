@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from manual_service_doubles import isolated_services
-from vision_api.access import ReportUnavailable
+from vision_api.access import ReportUnavailable, MotionSupersededByHold
 from vision_station.host import CoreHost
 
 
@@ -176,6 +176,38 @@ class ManualCoreMockTests(unittest.TestCase):
                 self.assertIs(report["drive"]["gateAcknowledged"], ack)
                 self.assertEqual(report["drive"]["enabled"], [enabled] * 7)
 
+    def test_hold_conflict_requires_fresh_motion_for_current_instance(self):
+        host = self.host
+        host._manual_dev_motion = True
+        now = time.time_ns() // 1_000_000
+        intent = dict(instanceId=self.instance, key="ArrowUp", linearMmS=1, angularDegS=1, sentAt=now)
+        with host._dev_hold, host._lifecycle_lock:
+            with self.assertRaises(MotionSupersededByHold):
+                host.manual_dev_servo_input(intent)
+            for change in (dict(key=None), dict(sentAt=now-151), dict(instanceId="0"*32)):
+                with self.assertRaises(ReportUnavailable) as error:
+                    host.manual_dev_servo_input({**intent, **change})
+                self.assertIs(type(error.exception), ReportUnavailable)
+        host._dev_hold_completed_ms = now + 1
+        with self.assertRaises(MotionSupersededByHold):
+            host.manual_dev_servo_input(intent)
+        host._manual_drive_uncertain = True
+        with self.assertRaises(ReportUnavailable) as error:
+            host.manual_dev_servo_input(intent)
+        self.assertIs(type(error.exception), ReportUnavailable)
+        self.transport.publish.assert_not_called()
+
+    def test_gate_only_never_falls_through_to_velocity(self):
+        intent = dict(instanceId=self.instance, key="ArrowUp", linearMmS=1, angularDegS=1,
+                      sentAt=time.time_ns() // 1_000_000, gateOnly=True)
+        for connected, gate, flag in [(False, False, True), (True, True, True), (True, False, 1)]:
+            self.host._manual_dev_motion = connected
+            self.host._manual_gate_ack = gate
+            with self.assertRaises(ReportUnavailable):
+                self.host.manual_dev_servo_input({**intent, "gateOnly": flag})
+        self.transport.publish.assert_not_called()
+        self.transport.invoke_drive.assert_not_called()
+
     def test_connected_enable_stays_closed_until_fresh_input_and_stop_revokes_it(self):
         host = CoreHost(Path(self.tmp.name) / "motion-library", nero_directory=self.tmp.name,
                         manual_dev_twist=self.transport, manual_dev_drive=True, manual_dev_motion=True)
@@ -197,8 +229,8 @@ class ManualCoreMockTests(unittest.TestCase):
                 enabled = request.data
             return types.SimpleNamespace(success=True)
 
-        def key(code="ArrowUp"):
-            return host.manual_dev_servo_input({"instanceId": self.instance, "key": code,
+        def key(code="ArrowUp", **extra):
+            return host.manual_dev_servo_input({**extra, "instanceId": self.instance, "key": code,
                 "linearMmS": 1, "angularDegS": 1, "sentAt": time.time_ns() // 1_000_000})
 
         self.transport.invoke_drive.side_effect = invoke
@@ -212,7 +244,7 @@ class ManualCoreMockTests(unittest.TestCase):
             self.assertEqual([entry[0] for entry in sequence.mock_calls[-2:]], ["reset_controller", "vendor"])
             key(None)
             self.assertEqual(self.transport.invoke_drive.call_count, 3)
-            key()
+            key(gateOnly=True)
             self.assertTrue(sequence.vendor.call_args.args[1])
             self.transport.publish.assert_not_called()
             key()
