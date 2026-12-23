@@ -14,7 +14,7 @@ function setup() {
   vi.stubGlobal('location',new URL(origin));vi.stubGlobal('isSecureContext',true);
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);return fetch;
 }
-afterEach(()=>vi.unstubAllGlobals());
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 it('uses the single manual drive endpoint and bounded request for each action',async()=>{
   const fetch=setup();
   for(const action of ['ENABLE','HOLD','DISABLE'] as const) {
@@ -40,3 +40,22 @@ it('does not retry a refused drive command',async()=>{
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+
+it('allows the vendor response budget and never repeats a timed-out request',async()=>{
+  vi.useFakeTimers();
+  const fetch=setup();
+  fetch.mockImplementationOnce((_url,options)=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>resolve(response('/api/v1/devices/nero/manual/drive',report)),40000);
+    options.signal.addEventListener('abort',()=>{clearTimeout(timer);reject(new Error('aborted'));},{once:true});
+  }));
+  const pending=commandManualDevDrive(instanceId,'ENABLE');
+  await vi.advanceTimersByTimeAsync(40000);
+  expect((await pending).status).toBe('AVAILABLE');
+  fetch.mockImplementationOnce((_url,options)=>new Promise((_resolve,reject)=>{
+    options.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true});
+  }));
+  const timedOut=commandManualDevDrive(instanceId,'ENABLE');
+  await vi.advanceTimersByTimeAsync(55000);
+  expect((await timedOut).status).toBe('UNAVAILABLE');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

@@ -13,7 +13,7 @@ import re
 import stat
 from urllib.parse import urlsplit
 
-from .access import AccessDenied, Credentials, CursorRejected, ReportUnavailable
+from .access import AccessDenied, Credentials, CursorRejected, ReportUnavailable, MotionSupersededByHold
 from .identity import (CurrentPasswordInvalid, IdentityStore, InvalidIdentityStore,
                        PasswordRejected, RateLimited, parse_session_cookie)
 from .reports import MAX_PROTECTED_BYTES, MAX_SEQUENCE
@@ -215,6 +215,8 @@ class StationApplication:
             return self._error(start_response, 409, "NO_ACTIVE_SESSION", head=head)
         except CursorRejected:
             return self._error(start_response, 409, "CURSOR_REJECTED", head=head)
+        except MotionSupersededByHold:
+            return self._error(start_response, 409, "MOTION_SUPERSEDED_BY_HOLD", head=head)
         except (InvalidIdentityStore, ReportUnavailable):
             return self._error(start_response, 503, "REPORT_UNAVAILABLE", head=head)
         except (ValueError, UnicodeError, TypeError, RecursionError):
@@ -254,42 +256,38 @@ class StationApplication:
                 or environ.get("HTTP_SEC_FETCH_SITE") not in (None, "same-origin", "none")):
             return self._error(start_response, 403, "ORIGIN_REJECTED", head=head)
         secure = origin.startswith("https://")
-        if self.manual_dev_servo and (target == "/api/v1/devices/nero/manual" and method in ("GET", "POST")
-                or target == "/api/v1/devices/nero/manual/drive" and method == "POST"):
-            if origin != "http://127.0.0.1:18493" or environ.get("REMOTE_ADDR") != "127.0.0.1":
+        # MANUAL and its isolated fixture use the same request contract.
+        # Keep the stricter DEV origin and both explicit opt-in flags.
+        manual_request = self.manual_dev_servo and (
+            (target == "/api/v1/devices/nero/manual" and method in ("GET", "POST"))
+            or (target == "/api/v1/devices/nero/manual/drive" and method == "POST"))
+        simulation_request = self.simulation_servo and (
+            (target == "/api/v1/simulation/servo" and method in ("GET", "POST"))
+            or (target == "/api/v1/simulation/drive" and method == "POST"))
+        if manual_request or simulation_request:
+            if (environ.get("REMOTE_ADDR") != "127.0.0.1"
+                    or (manual_request and origin != "http://127.0.0.1:18493")):
                 return self._error(start_response, 403, "OPERATOR_REQUIRED")
             identity = self._authorize(environ, touch=False)
             if identity["role"] != "operator":
                 return self._error(start_response, 403, "OPERATOR_REQUIRED")
             if method == "GET":
-                return self._json(start_response, 200, self.owner.manual_dev_servo_report())
+                report = (self.owner.manual_dev_servo_report() if manual_request
+                          else self.owner.simulation_servo_report())
+                return self._json(start_response, 200, report)
             if environ.get("HTTP_ORIGIN") != origin or environ.get("HTTP_X_VISION_CLIENT") != "webgui":
                 return self._error(start_response, 403, "ORIGIN_REJECTED")
-            if target == "/api/v1/devices/nero/manual/drive":
+            if target in ("/api/v1/devices/nero/manual/drive", "/api/v1/simulation/drive"):
                 from vision_station.servo_input import DRIVE_FIELDS
                 intent = self._body(environ, DRIVE_FIELDS, 512)
-                return self._json(start_response, 200, self.owner.manual_dev_drive_command(intent))
-            from vision_station.servo_input import FIELDS as SERVO_FIELDS
-            intent = self._body(environ, SERVO_FIELDS, 512)
-            return self._json(start_response, 200, self.owner.manual_dev_servo_input(intent))
-        if self.simulation_servo and (target == "/api/v1/simulation/servo" and method in ("GET", "POST")
-                or target == "/api/v1/simulation/drive" and method == "POST"):
-            if environ.get("REMOTE_ADDR") != "127.0.0.1":
-                return self._error(start_response, 403, "OPERATOR_REQUIRED")
-            identity = self._authorize(environ, touch=False)
-            if identity["role"] != "operator":
-                return self._error(start_response, 403, "OPERATOR_REQUIRED")
-            if method == "GET":
-                return self._json(start_response, 200, self.owner.simulation_servo_report())
-            if environ.get("HTTP_ORIGIN") != origin or environ.get("HTTP_X_VISION_CLIENT") != "webgui":
-                return self._error(start_response, 403, "ORIGIN_REJECTED")
-            if target == "/api/v1/simulation/drive":
-                from vision_station.servo_input import DRIVE_FIELDS
-                intent = self._body(environ, DRIVE_FIELDS, 512)
-                return self._json(start_response, 200, self.owner.simulation_drive_command(intent))
-            from vision_station.servo_input import FIELDS as SERVO_FIELDS
-            intent = self._body(environ, SERVO_FIELDS, 512)
-            return self._json(start_response, 200, self.owner.simulation_servo_input(intent))
+                report = (self.owner.manual_dev_drive_command(intent) if manual_request
+                          else self.owner.simulation_drive_command(intent))
+            else:
+                from vision_station.servo_input import FIELDS as SERVO_FIELDS
+                intent = self._body(environ, SERVO_FIELDS, 512)
+                report = (self.owner.manual_dev_servo_input(intent) if manual_request
+                          else self.owner.simulation_servo_input(intent))
+            return self._json(start_response, 200, report)
         if method == "POST" and target in ("/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/password"):
             if (environ.get("HTTP_ORIGIN") != origin
                     or environ.get("HTTP_X_VISION_CLIENT") != "webgui"):

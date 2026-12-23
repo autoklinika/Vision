@@ -7,7 +7,7 @@ import stat
 import threading
 import time
 
-from vision_api.access import Credentials, CursorRejected, ReportUnavailable
+from vision_api.access import Credentials, CursorRejected, ReportUnavailable, MotionSupersededByHold
 from vision_api.station_owner import NoActiveSession
 from .inspection import InspectionRejected
 from .nero_history import valid_query as valid_nero_history_query
@@ -106,6 +106,8 @@ class _Handler(socketserver.BaseRequestHandler):
             response = {"schema": PROTOCOL, "error": "NO_ACTIVE_SESSION"}
         except CursorRejected:
             response = {"schema": PROTOCOL, "error": "CURSOR_REJECTED"}
+        except MotionSupersededByHold:
+            response = {"schema": PROTOCOL, "error": "MOTION_SUPERSEDED_BY_HOLD"}
         except ReportUnavailable:
             response = {"schema": PROTOCOL, "error": "REPORT_UNAVAILABLE"}
         except (ValueError, TypeError, UnicodeError, RecursionError):
