@@ -33,7 +33,8 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
 }) {
   const {t}=useTranslation();
   const instance = station.report.instanceId;
-  const allowed = active && (!physicalDev || window.location.origin==='http://127.0.0.1:18493') && !station.accountBusy && station.identity.role === 'operator'
+  const manualDevOrigin = window.location.origin === 'http://127.0.0.1:18493';
+  const allowed = active && physicalDev === manualDevOrigin && !station.accountBusy && station.identity.role === 'operator'
     && station.report.coreConnection === 'CONNECTED' && station.report.state === 'NO_ACTIVE_SESSION';
   const [capability,setCapability] = useState<SimulationServoReport | ManualDevServoReport | null>(null);
   const [pendingDrive,setPendingDrive] = useState<SimulationDriveAction|null>(null);

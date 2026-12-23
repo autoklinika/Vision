@@ -17,7 +17,8 @@
 @media (max-width: 500px) { .password-fields { grid-template-columns: 1fr; gap: 5px; } .password-fields input { margin-bottom: 9px; } }
 
 /* MANUAL: presentation only, no additional motion controls. */
-.nero-manual-panel { max-width: 760px; display: grid; gap: 12px; }
+.nero-manual-panel { max-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
+.nero-manual-panel .fui-MessageBarBody { white-space: normal; min-width: 0; }
 .nero-manual-panel h2, .nero-manual-panel p { margin: 0; }
 .nero-manual-speeds { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; }
 .nero-manual-keyboard { border: 1px solid #8a8886; border-radius: 6px; padding: 16px; display: grid; gap: 10px; outline-offset: 3px; }
