@@ -105,6 +105,8 @@ export function Desktop({ client, snapshot, refresh, station, stationAvailable =
     // module never activates it. Restore focus after the removal.
     dispatch({type:'close',id});
     requestAnimationFrame(() => {
+      // Do not override a keyboard selection made after the close.
+      if (document.activeElement?.matches('.vision-workspace-tabs [role="tab"]')) return;
       const target=next.active?document.getElementById('tab-'+next.active):document.getElementById('vision-open-navigation');
       target?.focus({preventScroll:true});
     });

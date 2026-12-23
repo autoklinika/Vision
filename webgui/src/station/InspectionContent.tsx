@@ -115,7 +115,7 @@ export function InspectionContent({station}: {station: StationPresentation}) {
       </div>
       <p className="fine-print">{t("Diagnostic readiness is not permission for motion or inspection.")}</p>
       <div className="station-readiness-heading"><h3>{t("Inspection readiness")}</h3></div>
-      {current.blockers.length>0&&<MessageBar intent="warning" className="station-blocker-message"><MessageBarBody><MessageBarTitle>{t("Conditions reported by Core")}</MessageBarTitle><ul className="station-blocker-list">{current.blockers.map(b=><li key={b}>{t(blockerText[b])}</li>)}</ul></MessageBarBody></MessageBar>}
+      {current.blockers.length>0&&<MessageBar intent="warning" layout="multiline" className="station-blocker-message"><MessageBarBody><MessageBarTitle>{t("Conditions reported by Core")}</MessageBarTitle><ul className="station-blocker-list">{current.blockers.map(b=><li key={b}>{t(blockerText[b])}</li>)}</ul></MessageBarBody></MessageBar>}
       {isOperator ? <div className="station-inspection-actions">
         <div className="station-inspection-selection">
           <Label htmlFor="inspection-selection">{t("Declared ECU and recipe")}</Label>
