@@ -284,3 +284,7 @@ body { margin: 0; }
 .nero-planned { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 @media(max-width:1000px){.nero-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:680px){.nero-detail-grid{grid-template-columns:minmax(0,1fr);}}
+
+/* Keep all NERO tabs reachable when the workspace narrows. */
+.nero-device > [role="tablist"] { flex-wrap:wrap; max-width:100%; }
+.nero-device .nero-planned > .fui-Field { min-width:0; max-width:100%; }

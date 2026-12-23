@@ -54,5 +54,9 @@ class ReportUnavailable(Exception):
     """No consistent report available; never expose an inner exception."""
 
 
+class MotionSupersededByHold(ReportUnavailable):
+    """A fresh motion input lost priority to HOLD. No stop confirmation."""
+
+
 class CursorRejected(Exception):
     """Cursor does not belong to this read view or journal interval."""

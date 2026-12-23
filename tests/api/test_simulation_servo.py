@@ -5,7 +5,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import test_station
 from vision_api.access import ReportUnavailable
@@ -133,6 +133,106 @@ class SimulationServoTests(unittest.TestCase):
             self.assertEqual([x.args[0] for x in vendor.call_args_list if x.args[0] is not None],
                              ["ENABLE","HOLD","DISABLE"])
             publish.assert_called_once()
+
+    def test_tcp_rejects_active_session_and_old_instance_after_restart(self):
+        with tempfile.TemporaryDirectory() as root:
+            publish = Mock()
+            host = CoreHost(Path(root)/"one", simulation_twist=publish)
+            instance = host.station_report()["instanceId"]
+            station = host.station_report()
+            with patch.object(host, "station_report", return_value={**station, "state": "ACTIVE"}):
+                with self.assertRaises(ReportUnavailable):
+                    host.simulation_servo_input(self.intent(instanceId=instance))
+            restarted = CoreHost(Path(root)/"two", simulation_twist=publish)
+            with self.assertRaises(ReportUnavailable):
+                restarted.simulation_servo_input(self.intent(instanceId=instance))
+            publish.assert_not_called()
+
+    def test_manual_api_rejects_unknown_drive_result(self):
+        fixture = test_station.StationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        state = {"enabled": [True]*7, "gateAcknowledged": True}
+        drive = Mock(side_effect=lambda action: state if action is None else None)
+        host = CoreHost(fixture.root/"sim-library", simulation_twist=Mock(), simulation_drive=drive)
+        provision_account(fixture.accounts, "simoperator", fixture.password, role="operator")
+        fixture.app = StationApplication(identity=IdentityStore(fixture.accounts), owner=host,
+            dist_root=fixture.dist, origins=["http://127.0.0.1:18493"], manual_dev_servo=True)
+        headers = {**HEADERS, "HTTP_ORIGIN": "http://127.0.0.1:18493"}
+        login = fixture.request("/api/v1/auth/login", method="POST", host="127.0.0.1:18493",
+            headers=headers, value={"username": "simoperator", "password": fixture.password})
+        cookie = login["headers"]["Set-Cookie"].split(";")[0]
+        intent = {"instanceId": host.station_report()["instanceId"], "action": "ENABLE",
+                  "sentAt": time.time_ns()//1_000_000}
+        response = fixture.request("/api/v1/devices/nero/manual/drive", method="POST",
+            host="127.0.0.1:18493", cookie=cookie, headers=headers, value=intent)
+        self.assertEqual(response["status"], 503)
+        self.assertIsNone(host.manual_dev_servo_report()["drive"]["gateAcknowledged"])
+
+    def test_unknown_or_contradictory_drive_result_inhibits_fixture(self):
+        for action, result, feedback in (
+            ("ENABLE", None, {"enabled": [True]*7, "gateAcknowledged": True}),
+            ("ENABLE", {"enabled": [True]*7, "gateAcknowledged": True},
+             {"enabled": [False]*7, "gateAcknowledged": False}),
+            ("HOLD", {"enabled": [True]*7, "gateAcknowledged": True},
+             {"enabled": [True]*7, "gateAcknowledged": True}),
+            ("DISABLE", {"enabled": [True]*7, "gateAcknowledged": False},
+             {"enabled": [True]*7, "gateAcknowledged": False}),
+        ):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as root:
+                publish = Mock()
+                drive = Mock(side_effect=lambda request: feedback if request is None else result)
+                host = CoreHost(Path(root)/"library", simulation_twist=publish, simulation_drive=drive)
+                instance = host.station_report()["instanceId"]
+                def command(name):
+                    return host.manual_dev_drive_command({"instanceId": instance, "action": name,
+                        "sentAt": time.time_ns()//1_000_000})
+                with self.assertRaises(ReportUnavailable):
+                    command(action)
+                self.assertIsNone(host.manual_dev_servo_report()["drive"]["gateAcknowledged"])
+                with self.assertRaises(ReportUnavailable):
+                    command("ENABLE")
+                with self.assertRaises(ReportUnavailable):
+                    host.manual_dev_servo_input(self.intent(instanceId=instance))
+                publish.assert_not_called()
+
+    def test_uncertain_simulation_drive_outcome_remains_inhibited(self):
+        with tempfile.TemporaryDirectory() as root:
+            publish = Mock()
+            state = {"enabled": [False]*7, "gateAcknowledged": False}
+            actions = []
+            def fixture(action):
+                if action is not None:
+                    actions.append(action)
+                if action == "ENABLE":
+                    # A fake provider reports success later, despite the
+                    # original request timing out. No ROS or hardware calls.
+                    state.update(enabled=[True]*7, gateAcknowledged=True)
+                    raise TimeoutError("simulated unknown response")
+                if action == "HOLD":
+                    state.update(gateAcknowledged=False)
+                if action == "DISABLE":
+                    state.update(enabled=[False]*7, gateAcknowledged=False)
+                return dict(state)
+            host = CoreHost(Path(root)/"library", simulation_twist=publish,
+                            simulation_drive=fixture)
+            instance = host.station_report()["instanceId"]
+            def command(action):
+                return host.manual_dev_drive_command({"instanceId":instance,
+                    "action":action,"sentAt":time.time_ns()//1_000_000})
+            with self.assertRaises(ReportUnavailable):
+                command("ENABLE")
+            self.assertIsNone(host.manual_dev_servo_report()["drive"]["gateAcknowledged"])
+            with self.assertRaises(ReportUnavailable):
+                host.manual_dev_servo_input(self.intent(instanceId=instance))
+            with self.assertRaises(ReportUnavailable):
+                command("ENABLE")
+            self.assertIsNone(command("HOLD")["drive"]["gateAcknowledged"])
+            self.assertIsNone(command("DISABLE")["drive"]["gateAcknowledged"])
+            with self.assertRaises(ReportUnavailable):
+                command("ENABLE")
+            self.assertEqual(actions,["ENABLE","HOLD","DISABLE"])
+            publish.assert_not_called()
 
     def test_drive_endpoint_default_denied_and_role_checked(self):
         fixture = test_station.StationTests()

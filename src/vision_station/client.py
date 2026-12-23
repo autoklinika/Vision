@@ -3,7 +3,7 @@ import socket
 import time
 from uuid import uuid4
 
-from vision_api.access import CursorRejected, ReportUnavailable
+from vision_api.access import CursorRejected, ReportUnavailable, MotionSupersededByHold
 from vision_api.library_reports import (validate_library_report, validate_library_entry_report,
                                         validate_library_history_report)
 from vision_api.reports import _timestamp, validate_session_report, validate_events_report
@@ -88,6 +88,9 @@ class RemoteStationOwner:
                     raise DraftRequestInvalid()
                 if code == "IR_REJECTED":
                     raise IRRejected()
+                if code == "MOTION_SUPERSEDED_BY_HOLD" and operation in (
+                        "simulation_servo_input", "manual_dev_servo_input"):
+                    raise MotionSupersededByHold()
                 if code == "INSPECTION_REJECTED":
                     raise InspectionRejected()
                 if code == "NO_ACTIVE_SESSION":

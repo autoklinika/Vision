@@ -10,6 +10,7 @@ import type {DraftAction, DraftReport, DraftValidation, DraftAssetReport, DraftA
 import type { IdentityReport, LogoutReport, PasswordChangeReport, StationReport, InspectionReport } from './contract';
 
 export type StationResult<T> = Readonly<{status: 'AVAILABLE'; report: T}> | Readonly<{status: 'ACCESS_DENIED' | 'RATE_LIMITED' | 'UNAVAILABLE'; report: null}>;
+type ServoConflict = 'MOTION_SUPERSEDED_BY_HOLD';
 type PasswordError = 'CURRENT_PASSWORD_INVALID' | 'PASSWORD_REJECTED';
 type InspectionError = 'OPERATOR_REQUIRED' | 'INSPECTION_REJECTED' | 'IR_REJECTED';
 type DraftError = 'OPERATOR_REQUIRED' | 'DRAFT_CONFLICT' | 'DRAFT_NOT_FOUND' | 'BAD_REQUEST';
@@ -21,7 +22,7 @@ export const editorTimeoutMs = 35000;
 const maxBytes = 4096;
 const unavailable = {status: 'UNAVAILABLE', report: null} as const;
 
-async function request<T, E extends PasswordError | InspectionError | DraftError = never>(path: string, validate: (value: unknown) => value is T, body?: string, errorCodes?: Partial<Record<number, E>>, limit = maxBytes, timeoutMs = stationTimeoutMs): Promise<StationResult<T> | Readonly<{status: E; report: null}>> {
+async function request<T, E extends PasswordError | InspectionError | DraftError | ServoConflict = never>(path: string, validate: (value: unknown) => value is T, body?: string, errorCodes?: Partial<Record<number, E>>, limit = maxBytes, timeoutMs = stationTimeoutMs): Promise<StationResult<T> | Readonly<{status: E; report: null}>> {
   if (!globalThis.isSecureContext) return unavailable;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -35,6 +36,8 @@ async function request<T, E extends PasswordError | InspectionError | DraftError
       // Preserve the browser-generated Origin required by the API's CSRF check.
       referrerPolicy: 'same-origin',
       redirect: 'error', cache: 'no-store', signal: controller.signal,
+      ...(body !== undefined && (path === '/api/v1/devices/nero/manual' || path === '/api/v1/devices/nero/manual/drive')
+        ? {priority: 'high' as const} : {}),
       headers: body === undefined ? {Accept: 'application/json'} : {Accept: 'application/json', 'Content-Type': 'application/json', 'X-Vision-Client': 'webgui'},
       ...(body === undefined ? {} : {body}),
     });
@@ -187,22 +190,27 @@ function isManualDevServoReport(value:unknown):value is ManualDevServoReport {
 export function readManualDevServo(): Promise<StationResult<ManualDevServoReport>> {
   return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport);
 }
-export function sendManualDevServo(instanceId:string,key:string|null,linearMmS:number,angularDegS:number):Promise<StationResult<ManualDevServoReport>> {
-  return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual',isManualDevServoReport,
-    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+export function sendManualDevServo(instanceId:string,key:string|null,linearMmS:number,angularDegS:number,gateOnly=false):Promise<StationResult<ManualDevServoReport>|Readonly<{status:ServoConflict; report:null}>> {
+  // Core cannot publish velocity for gateOnly. Only its response gets extra time.
+  return request<ManualDevServoReport,ServoConflict>('/api/v1/devices/nero/manual',isManualDevServoReport,
+    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now(),...(gateOnly?{gateOnly:true}:{})}),
+    key===null ? undefined : {409:'MOTION_SUPERSEDED_BY_HOLD'},512,gateOnly ? 350 : 150);
 }
 
 export function commandManualDevDrive(instanceId:string, action:SimulationDriveAction): Promise<StationResult<ManualDevServoReport>> {
+  // Only disconnected stationary commissioning can use the vendor's slow
+  // drive response budget. The browser waits longer than the 52 s Core IPC.
   return request<ManualDevServoReport,never>('/api/v1/devices/nero/manual/drive',isManualDevServoReport,
-    JSON.stringify({instanceId,action,sentAt:Date.now()}),undefined,512,12500);
+    JSON.stringify({instanceId,action,sentAt:Date.now()}),undefined,512,55000);
 }
 
 export function readSimulationServo(): Promise<StationResult<SimulationServoReport>> {
   return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport);
 }
-export function sendSimulationServo(instanceId: string, key: string | null, linearMmS: number, angularDegS: number): Promise<StationResult<SimulationServoReport>> {
-  return request<SimulationServoReport, never>('/api/v1/simulation/servo', isSimulationServoReport,
-    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),undefined,512,150);
+export function sendSimulationServo(instanceId: string, key: string | null, linearMmS: number, angularDegS: number): Promise<StationResult<SimulationServoReport> | Readonly<{status: ServoConflict; report: null}>> {
+  return request<SimulationServoReport, ServoConflict>('/api/v1/simulation/servo', isSimulationServoReport,
+    JSON.stringify({instanceId,key,linearMmS,angularDegS,sentAt:Date.now()}),
+    key === null ? undefined : {409:'MOTION_SUPERSEDED_BY_HOLD'},512,150);
 }
 
 export function commandSimulationDrive(instanceId:string, action:SimulationDriveAction): Promise<StationResult<SimulationServoReport>> {
