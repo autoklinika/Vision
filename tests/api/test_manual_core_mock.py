@@ -1,5 +1,4 @@
 """Pure mocks of the actual physical-facing Core entry points; no ROS graph."""
-import sys
 import tempfile
 import threading
 import time
@@ -9,20 +8,9 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from manual_service_doubles import isolated_services
 from vision_api.access import ReportUnavailable
 from vision_station.host import CoreHost
-
-
-class Request:
-    def __init__(self, data=None):
-        self.data = data
-
-
-services = types.ModuleType("std_srvs.srv")
-services.Empty = types.SimpleNamespace(Request=Request)
-services.SetBool = types.SimpleNamespace(Request=Request)
-package = types.ModuleType("std_srvs")
-package.srv = services
 
 
 def feedback(enabled=False, stamp=None):
@@ -44,7 +32,7 @@ class ManualCoreMockTests(unittest.TestCase):
         self.host = CoreHost(Path(self.tmp.name) / "library", nero_directory=self.tmp.name,
                              manual_dev_twist=self.transport, manual_dev_drive=True)
         self.instance = self.host.station_report()["instanceId"]
-        self.modules = patch.dict(sys.modules, {"std_srvs": package, "std_srvs.srv": services})
+        self.modules = isolated_services()
         self.modules.start()
         self.addCleanup(self.modules.stop)
 

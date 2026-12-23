@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import test_station
+from manual_service_doubles import isolated_services
 from vision_api.access import ReportUnavailable
 from vision_api.identity import IdentityStore, provision_account
 from vision_api.station import StationApplication
@@ -76,6 +77,7 @@ class ManualDevServoTests(unittest.TestCase):
                     host.manual_dev_servo_input(self.intent(instance))
                 self.assertEqual(pub.publish.call_count, 13)
 
+    @isolated_services()
     def test_stationary_drive_binding_and_fail_closed(self):
         from std_srvs.srv import Empty, SetBool
         with tempfile.TemporaryDirectory() as root:
@@ -199,6 +201,7 @@ class ManualDevServoTests(unittest.TestCase):
         # Cross the former 12-second IPC deadline. Mock provider only.
         self._stationary_commissioning_through_manual_api_and_ipc(enable_delay=13.0)
 
+    @isolated_services()
     def _stationary_commissioning_through_manual_api_and_ipc(self, enable_delay=0.0):
         from std_srvs.srv import Empty, SetBool
         fixture = test_station.StationTests()
