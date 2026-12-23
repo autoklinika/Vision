@@ -823,8 +823,17 @@ test('NERO live read-only telemetry clears expired feedback and never writes con
  await expect(panel.getByRole('table',{name:'Joint telemetry',exact:true}).getByRole('row')).toHaveCount(8);
  await expect(panel.getByRole('row').filter({hasText:'J7'})).toContainText('60.00');
  await expect(panel).toContainText('ERROR-ACTIVE');
- await expect(panel.getByRole('button',{name:'Drive enable / disable',exact:true})).toBeDisabled();
- await expect(panel.getByRole('button',{name:'Keyboard control',exact:true})).toBeDisabled();
+ await expect(panel.getByRole('button',{name:'ENABLE',exact:true})).toHaveCount(0);
+ await panel.getByRole('tab',{name:'MANUAL',exact:true}).click();
+ await expect(panel).toContainText('Physical motion unavailable.');
+ for(const name of ['ENABLE','HOLD','DISABLE']){
+   await expect(panel.getByRole('button',{name,exact:true})).toBeDisabled();
+ }
+ await expect(panel.getByRole('button',{name:'Focus keyboard input',exact:true})).toHaveCount(0);
+ await expect(panel.locator('.nero-manual-keyboard')).toHaveCount(0);
+ await page.keyboard.press('ArrowUp');
+ await panel.getByRole('tab',{name:'Telemetry',exact:true}).click();
+ await expect(panel.getByRole('row').filter({hasText:'J7'})).toContainText('60.00');
  stale=true;await expect(panel).toContainText('Drive status unknown');
  await expect(panel.getByRole('row').filter({hasText:'J7'})).not.toContainText('60.00');
  stale=false;active=false;await expect(panel).toContainText('Robot feedback is incomplete or stale.');
