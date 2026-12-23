@@ -36,6 +36,8 @@ async function request<T, E extends PasswordError | InspectionError | DraftError
       // Preserve the browser-generated Origin required by the API's CSRF check.
       referrerPolicy: 'same-origin',
       redirect: 'error', cache: 'no-store', signal: controller.signal,
+      ...(body !== undefined && (path === '/api/v1/devices/nero/manual' || path === '/api/v1/devices/nero/manual/drive')
+        ? {priority: 'high' as const} : {}),
       headers: body === undefined ? {Accept: 'application/json'} : {Accept: 'application/json', 'Content-Type': 'application/json', 'X-Vision-Client': 'webgui'},
       ...(body === undefined ? {} : {body}),
     });

@@ -27,7 +27,7 @@ export function NeroManualKeyMap({heldKey=null}:{heldKey?:string|null}) {
       </table>;
 }
 
-/** Shared keyboard input; physical DEV only exposes disconnected Servo input. */
+/** Shared keyboard input. Core owns DEV admission and drive state. */
 export function NeroSimulationContent({station, active, children, physicalDev=false, physicalSummary}: {
   station: StationPresentation; active: boolean; children: ReactNode; physicalDev?:boolean; physicalSummary?:ReactNode
 }) {
@@ -46,16 +46,20 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
   const [heldKey,setHeldKey] = useState<string|null>(null);
   const [focused,setFocused] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
+  // Every DEV input returns a verified report. A GET started before the
+  // command must not replace it with an intermediate gate acknowledgement.
+  const inputRevision = useRef(0);
   const input = useRef<{key:string|null; timer:number|null; pending:boolean; zero:boolean; stopped:boolean}>({key:null,timer:null,pending:false,zero:false,stopped:true});
   useEffect(() => {
     if (!allowed || busy) return;
     let live = true, pending = false;
     async function refresh() {
-      if (!live || pending) return;
+      if (!live || pending || (physicalDev && (input.current.pending || input.current.key!==null))) return;
+      const revision=inputRevision.current;
       pending=true;
       try {
         const result=await (physicalDev ? readManualDevServo() : readSimulationServo());
-        if (live) setCapability(result.status==='AVAILABLE' && (result.report.available || physicalDev && result.report.drive!==null) && result.report.instanceId===instance ? result.report : null);
+        if (live && revision===inputRevision.current) setCapability(result.status==='AVAILABLE' && (result.report.available || physicalDev && result.report.drive!==null) && result.report.instanceId===instance ? result.report : null);
       } finally {pending=false;}
     }
     void refresh();
@@ -113,6 +117,7 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
       if (state.pending) {if (key===null) state.zero=true; return;}
       if (key!==null && (state.stopped || state.key!==key || document.hidden || !surface.current?.contains(document.activeElement))) return;
       state.pending=true;
+      if (physicalDev) inputRevision.current++;
       const generation=requestId.current;
       const gateOnly=physicalDev && key!==null && needsGate.current;
       const resultPromise=physicalDev
@@ -120,9 +125,8 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
         : sendSimulationServo(instance,key,Number(linear),Number(angular));
       void resultPromise.then(result => {
         if (generation!==requestId.current) return;
-        if (gateOnly && result.status==='AVAILABLE' && result.report.instanceId===instance
-            && result.report.drive?.gateAcknowledged===true) needsGate.current=false;
-        if (result.status!=='AVAILABLE' || !result.report.available || result.report.instanceId!==instance) {
+        if (result.status!=='AVAILABLE' || !result.report.available || result.report.instanceId!==instance
+            || (gateOnly && result.report.drive?.gateAcknowledged!==true)) {
           if (result.status==='MOTION_SUPERSEDED_BY_HOLD') {
             // Preserve HOLD outcome, including any error reported by the drive request.
             const localHold = state.stopped;
@@ -135,6 +139,11 @@ export function NeroSimulationContent({station, active, children, physicalDev=fa
           stop(key !== null);
           state.stopped=true;
           setNotice('Input unavailable — release the key and refocus.');
+          return;
+        }
+        if (gateOnly) {
+          needsGate.current=false;
+          setCapability(result.report);
         }
       }).finally(() => {
         state.pending=false;

@@ -23,6 +23,7 @@ it('uses the single manual drive endpoint and bounded request for each action',a
     const [url,options]=fetch.mock.lastCall!;
     expect(String(url)).toBe(origin+'/api/v1/devices/nero/manual/drive');
     expect(options.method).toBe('POST');
+    expect(options.priority).toBe('high');
     expect(JSON.parse(options.body)).toEqual({instanceId,action,sentAt:expect.any(Number)});
   }
 });
@@ -69,6 +70,7 @@ it('waits for the gate acknowledgement only and keeps motion bounded',async()=>{
       options.signal.addEventListener('abort',()=>{clearTimeout(timer);reject(new Error('abort'));},{once:true});
     }));
     const result=sendManualDevServo(instanceId,'KeyG',1,1,gate);
+    expect(fetch.mock.lastCall![1].priority).toBe('high');
     expect(JSON.parse(fetch.mock.lastCall![1].body).gateOnly).toBe(gate || undefined);
     await vi.advanceTimersByTimeAsync(220);
     expect((await result).status).toBe(gate?'AVAILABLE':'UNAVAILABLE');
