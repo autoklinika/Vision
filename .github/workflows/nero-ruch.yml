@@ -1,0 +1,14 @@
+name: NERO ruch (offline)
+on:
+  pull_request:
+    paths: ['tools/nero/**', 'tests/nero/**', '.github/workflows/nero-ruch.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests/nero -v
+      - run: python3 -m compileall -q tools/nero tests/nero
+      - run: bash -n tools/nero/*.sh

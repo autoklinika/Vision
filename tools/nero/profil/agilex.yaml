@@ -1,0 +1,17 @@
+/nero_guarded/agx_arm_ctrl_single_node:
+  ros__parameters:
+    arm_type: nero
+    auto_enable: false
+    can_port: can0
+    control_enabled: false
+    effector_type: none
+    fast_mode: false
+    fw_version: v122
+    pub_rate: 50
+    tcp_offset:
+    - 0.0
+    - 0.0
+    - 0.011999845504760742
+    - 0.0
+    - 0.0
+    - 0.0

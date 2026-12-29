@@ -20,6 +20,14 @@ Osobny skrypt `tools/lab/inspection_planner/moveit_smoke.py` sprawdza prawdziwe
 usługi MoveIt na syntetycznej scenie w izolowanej domenie ROS z wyłączonym
 wykonywaniem trajektorii. Nie uruchamia sterownika robota ani aparatu.
 
+## Ruch NERO
+
+```bash
+python -m unittest discover -s tests/nero -v
+```
+
+Sprawdza logikę programu z `tools/nero` na atrapie i sztucznej trasie, bez ROS i robota.
+
 ## WebGUI — niezależny klient
 
 Testy React/TypeScript, importer Python i Chromium znajdują się w `webgui/tests/`. Polecenia, izolacja i granice testów: [webgui/README.md](../webgui/README.md). Testy jednostkowe i izolowane DEV/build nie wymagają ROS 2 ani sprzętu. Stanowiskowy zestaw Playwright używa rzeczywistego WSGI API oraz niezależnego Core hosta z tymczasową biblioteką i tożsamością testową. Firefox i Chromium uruchamiać osobno, z odizolowanymi fixture. Prywatna animacja ma osobne testy opt-in. Dedykowany workflow `vision-api-webgui-v1.yml` sprawdza API i klienta; CI nie jest odbiorem sprzętowym.

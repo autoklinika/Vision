@@ -27,6 +27,7 @@
 
 ## Odbiory i kalibracja
 
+- [NERO SLEEP – READY z aparatem, 29.12](baselines/VISION_NERO_SLEEP_READY_2026-12-29.md), [program ruchu](../tools/nero/README.md).
 - [Zamrożony VGP V1, 23.11](baselines/VISION_GUIDED_POSITIONING_V1_2026-11-23.md).
 - [Station Calibration V1](calibration/VISION_STATION_CALIBRATION_V1.md), [checklista pomiarów](calibration/MEASUREMENT_CHECKLIST_V1.md).
 - [Audyt Core](audits/VISION_CORE_INTEGRATION_AUDIT_2026-11-23.md), [Core 004/Thermal](audits/VISION_CORE_004_THERMAL_PREMERGE_AUDIT.md).
@@ -38,7 +39,7 @@
 
 - [Mapa kodu](../src/README.md), [testy](../tests/README.md).
 - [Repository Hygiene V1](process/REPOSITORY_HYGIENE_V1.md), [Development](process/DEVELOPMENT.md).
-- [Aktualny rejestr repozytorium 25.11](operations/REPOSITORY_REGISTER_2026-11-25.md); [snapshot 24.11](operations/REPOSITORY_REGISTER_2026-11-24.md) — historyczny.
+- [Aktualny rejestr repozytorium 29.12](operations/REPOSITORY_REGISTER_2026-12-29.md); [rejestr 25.11](operations/REPOSITORY_REGISTER_2026-11-25.md); [snapshot 24.11](operations/REPOSITORY_REGISTER_2026-11-24.md) — historyczny.
 - [Przegląd PR z 23.11](operations/OPEN_PR_PORTFOLIO_2026-11-23.md) jest historycznym punktem odniesienia, nie bieżącą listą.
 
 ## Materiały historyczne

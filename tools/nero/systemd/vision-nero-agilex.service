@@ -1,0 +1,12 @@
+[Unit]
+Description=Vision: Sterownik AgileX NERO (napedy wylaczone, bramka zamknieta)
+RequiresMountsFor=/srv/vision-data
+
+[Service]
+ExecStart=/bin/bash /srv/vision-data/vision-nero/uslugi.sh agilex
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

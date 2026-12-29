@@ -11,6 +11,7 @@ Vision to modułowy system dokumentowania i inspekcji sterowników ECU oraz pły
 | Obszar | Stan i zakres |
 | --- | --- |
 | [Vision Guided Positioning V1](docs/baselines/VISION_GUIDED_POSITIONING_V1_2026-11-23.md) | LAB ACCEPTED 23.11: fizyczne dojazdy NERO do celów ETC3/PTM i powrót do PARK; zamrożona baza laboratoryjna |
+| [NERO SLEEP – READY](docs/baselines/VISION_NERO_SLEEP_READY_2026-12-29.md) | LAB 29.12: pełny cykl ramienia i przejazd TOOL ↔ READY z aparatem Sony A6100, pod nadzorem operatora. Kod: [`tools/nero`](tools/nero/README.md). Bez zdjęć |
 | [Vision Core](src/vision_core/README.md) | Merged: fundament, fotografia offline, powtarzalność, rozszerzenia i audyty ([#39](https://github.com/autoklinika/Vision/pull/39)–[#45](https://github.com/autoklinika/Vision/pull/45)); nie stanowią pełnego wdrożenia sprzętowego |
 | [ECU Reference Profiles i biblioteka](docs/implementation/VISION_ECU_LIBRARY_BACKEND_V1.md) | Merged: katalog, model wzorcowy, wersje, walidacja, robocze profile, backend biblioteki ([#46](https://github.com/autoklinika/Vision/pull/46)–[#49](https://github.com/autoklinika/Vision/pull/49)); ETC3 DRAFT / NOT_READY |
 | [Runtime V1 S01–S04](docs/implementation/VISION_RUNTIME_V1_S01_S04.md) | Merged [#50](https://github.com/autoklinika/Vision/pull/50); odczyt ROS 2 Luxonis zweryfikowany, fizyczne S03/S04 dla ETC3 nadal wymagają odbioru |
@@ -24,10 +25,12 @@ Vision to modułowy system dokumentowania i inspekcji sterowników ECU oraz pły
 - [Indeks aktualnej dokumentacji i ADR](docs/README.md) — obowiązujące decyzje, kontrakty, testy, raporty i materiały historyczne.
 - [Mapa kodu](src/README.md) — odpowiedzialność istniejących modułów.
 - [Testy offline](tests/README.md) i [testy WebGUI](webgui/README.md) — niezależne od sprzętu.
-- [Rejestr PR i gałęzi — 25.11.2026](docs/operations/REPOSITORY_REGISTER_2026-11-25.md) — bieżące prace i archiwum.
+- [Rejestr PR — 29.12.2026](docs/operations/REPOSITORY_REGISTER_2026-12-29.md) — bieżące prace; [rejestr 25.11](docs/operations/REPOSITORY_REGISTER_2026-11-25.md) — starsze gałęzie.
 - [Zasady utrzymania repozytorium](docs/process/REPOSITORY_HYGIENE_V1.md) i [proces rozwoju](docs/process/DEVELOPMENT.md).
 
 ## Kolejne pakiety
+
+**Priorytet od 29.12.2026: pierwsze zdjęcie ECU wykonane ramieniem.** Sterowanie MANUAL jest odłożone. Kolejność: [rejestr 29.12](docs/operations/REPOSITORY_REGISTER_2026-12-29.md#kierunek-prac). Poniższa tabela to stan z 25.11.
 
 Dwa równoległe tory, bez kopiowania logiki systemu do klienta:
 
