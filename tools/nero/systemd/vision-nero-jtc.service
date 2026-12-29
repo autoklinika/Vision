@@ -1,0 +1,13 @@
+[Unit]
+Description=Vision: Regulator JTC NERO (startuje nieaktywny)
+RequiresMountsFor=/srv/vision-data
+After=vision-nero-agilex.service
+
+[Service]
+ExecStart=/bin/bash /srv/vision-data/vision-nero/uslugi.sh jtc
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

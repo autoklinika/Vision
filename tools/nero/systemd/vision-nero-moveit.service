@@ -1,0 +1,13 @@
+[Unit]
+Description=Vision: MoveIt NERO: planowanie i kontrola kolizji
+RequiresMountsFor=/srv/vision-data
+After=vision-nero-jtc.service
+
+[Service]
+ExecStart=/bin/bash /srv/vision-data/vision-nero/uslugi.sh moveit
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
