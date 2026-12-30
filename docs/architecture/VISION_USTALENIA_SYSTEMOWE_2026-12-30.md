@@ -107,7 +107,10 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 ## 8. Otwarte sprawy
 
 - Osobny katalog na skany i drugi na wyniki na NAS.
-- Oświetlenie stanowiska.
+- **[W]** Lakier lub żel na płytce: rozważymy podczas prób fotografowania.
+- Do rozstrzygnięcia w tych samych próbach: oświetlenie, zdjęcia pod kątem, widoczność znanego zimnego lutu i potrzeba obiektywu makro.
+- Praca ramienia bez stałego nadzoru operatora i potrzebne zabezpieczenia.
+- Stałe zasilanie aparatu.
 - VENTUNO po kablu zamiast Wi-Fi.
 - Odłożenie i ponumerowanie kilku sprawnych ETC3 tej samej rewizji oraz 2–3 uszkodzonych. Właściciel ma wiele ETC3.
 - Próba STOP na prawdziwym ramieniu przy nowych prędkościach i celność dojazdu poza jednym miejscem ([stan z 30.12](../baselines/VISION_NERO_CYKL_KALIBRACJA_CEL_2026-12-30.md)).
