@@ -43,6 +43,13 @@ Do omówienia: sposób wykrywania zimnych lutów (zbliżenia pod kątem, świat�
 - **[Z]** Egzemplarz ma typ, rewizję, numer i historię skanów.
 - **[Z]** Każda analiza jest osobnym modułem, który czyta gotowy skan. Nie potrzebuje robota.
 
+### Skan „cm po cm”
+
+- **[W]** Płytka jest od początku fotografowana precyzyjnie i systematycznie, cm po cm, na całej powierzchni.
+- **[W]** Większą szczegółowość można uzyskać, podjeżdżając ramieniem bliżej albo zakładając obiektyw makro.
+
+Do omówienia: siatka zapisana w mm na mapie płytki, wspólna dla wszystkich egzemplarzy i obiektywów, oraz to, czy makro obejmuje całą płytkę, czy wybrane miejsca.
+
 ## 4. Podział między komputery
 
 - **[W]** Kierunek: VENTUNO robi zdjęcia przy pomocy NERO i wysyła zbiór na GlobalNAS, a analiza działa na mocniejszym Minisforum.
