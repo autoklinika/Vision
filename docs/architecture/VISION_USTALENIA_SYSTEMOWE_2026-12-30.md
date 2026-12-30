@@ -115,7 +115,7 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 
 ## 8. Otwarte sprawy
 
-- **[W]** Oświetlenie trzeba dobrać i kupić: sterowane przez system, najlepiej marki Ulanzi. Kandydat do sprawdzenia: Ulanzi EC65 przez Bluetooth LE. Sterowanie z VENTUNO nie jest jeszcze potwierdzone.
+- **[W]** Oświetlenie trzeba dobrać i kupić: sterowane przez system, najlepiej marki Ulanzi. Lampa ma być mała, a pewność połączenia z VENTUNO jest ważniejsza niż marka; VL-120Bi odrzucona jako za duża. Kandydat do próby: Elgato Key Light Neo (sterowanie lokalne przez Wi-Fi lub USB). Na VENTUNO jeszcze nie sprawdzony.
 - **[W]** Lakier lub żel na płytce: rozważymy podczas prób fotografowania.
 - Do rozstrzygnięcia w tych samych próbach: oświetlenie, zdjęcia pod kątem, widoczność znanego zimnego lutu i potrzeba obiektywu makro.
 - Dobór zabezpieczenia: osłona z wyłącznikiem albo skaner bezpieczeństwa, i sposób zatrzymania NERO.
