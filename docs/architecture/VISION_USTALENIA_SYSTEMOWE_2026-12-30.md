@@ -76,6 +76,13 @@ Osobne udziały na skany i wyniki są podłączone do VENTUNO od 30.12: skany do
 
 Szacunek: ok. 42 MB na ujęcie RAW + JPEG, ok. 0,5 GB na skan ETC3. Mapa i porównanie A nie powinny wymagać karty graficznej; to trzeba potwierdzić.
 
+### AI w trakcie skanu
+
+- **[W]** Kierunek: VENTUNO porównuje każde pole z dobrą płytką zaraz po zdjęciu. Gdy coś odbiega, ramię od razu robi tam zbliżenia, póki ECU leży na stole.
+- Metoda uczy się na dobrych płytkach. AI wskazuje miejsce do obejrzenia; drogę ramienia zawsze liczy i sprawdza MoveIt.
+- Do zatwierdzenia: Minisforum uczy modele i robi dokładną analizę z raportem, VENTUNO uruchamia gotowe modele. Luxonis: głębia, położenie płytki, wykrywanie rąk i przedmiotów jako dodatkowa kontrola, nie zabezpieczenie.
+- Do sprawdzenia: działanie układu AI w VENTUNO na własnym modelu, sterowanie światłem przez wbudowany mikrokontroler.
+
 ## 5. Interfejs użytkownika
 
 **[Z]** Podział interfejsu:
