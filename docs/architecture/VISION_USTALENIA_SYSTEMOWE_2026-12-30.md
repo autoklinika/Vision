@@ -72,6 +72,8 @@ VENTUNO zachowuje wykrywanie ECU i kontrolę zdjęć, bo nieudane ujęcie trzeba
 4. NAS to jedna kopia, nie backup. VENTUNO usuwa skan dopiero po sprawdzeniu kopii i ustalonym czasie.
 5. Skany są oddzielone od kopii repozytorium Git.
 
+Osobne udziały na skany i wyniki są podłączone do VENTUNO od 30.12: skany do zapisu, wyniki tylko do odczytu. Zmierzona wysyłka po Wi-Fi: ok. 18 MB/s.
+
 Szacunek: ok. 42 MB na ujęcie RAW + JPEG, ok. 0,5 GB na skan ETC3. Mapa i porównanie A nie powinny wymagać karty graficznej; to trzeba potwierdzić.
 
 ## 5. Interfejs użytkownika
@@ -113,7 +115,7 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 
 ## 8. Otwarte sprawy
 
-- Osobny katalog na skany i drugi na wyniki na NAS.
+- **[W]** Oświetlenie trzeba dobrać i kupić: sterowane przez system, najlepiej marki Ulanzi. Kandydat do sprawdzenia: Ulanzi EC65 przez Bluetooth LE. Sterowanie z VENTUNO nie jest jeszcze potwierdzone.
 - **[W]** Lakier lub żel na płytce: rozważymy podczas prób fotografowania.
 - Do rozstrzygnięcia w tych samych próbach: oświetlenie, zdjęcia pod kątem, widoczność znanego zimnego lutu i potrzeba obiektywu makro.
 - Dobór zabezpieczenia: osłona z wyłącznikiem albo skaner bezpieczeństwa, i sposób zatrzymania NERO.
