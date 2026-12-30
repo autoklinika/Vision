@@ -115,7 +115,8 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 
 ## 8. Otwarte sprawy
 
-- **[W]** Oświetlenie trzeba dobrać i kupić: sterowane przez system, najlepiej marki Ulanzi. Lampa ma być mała, a pewność połączenia z VENTUNO jest ważniejsza niż marka; VL-120Bi odrzucona jako za duża. Kandydat do próby: Elgato Key Light Neo (sterowanie lokalne przez Wi-Fi lub USB). Na VENTUNO jeszcze nie sprawdzony.
+- **[W]** Oświetlenie trzeba dobrać i kupić: małe, sterowane przez system, z pewnym połączeniem z VENTUNO. Zakup dopiero po próbie światła.
+- **[W]** Następny krok na stanowisku: próba światła sprzętem, który już jest (opis niżej).
 - **[W]** Lakier lub żel na płytce: rozważymy podczas prób fotografowania.
 - Do rozstrzygnięcia w tych samych próbach: oświetlenie, zdjęcia pod kątem, widoczność znanego zimnego lutu i potrzeba obiektywu makro.
 - Dobór zabezpieczenia: osłona z wyłącznikiem albo skaner bezpieczeństwa, i sposób zatrzymania NERO.
@@ -123,3 +124,16 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 - VENTUNO po kablu zamiast Wi-Fi.
 - Odłożenie i ponumerowanie kilku sprawnych ETC3 tej samej rewizji oraz 2–3 uszkodzonych. Właściciel ma wiele ETC3.
 - Próba STOP na prawdziwym ramieniu przy nowych prędkościach i celność dojazdu poza jednym miejscem ([stan z 30.12](../baselines/VISION_NERO_CYKL_KALIBRACJA_CEL_2026-12-30.md)).
+
+## 9. Próba światła – plan
+
+Cel: ustalić kierunek i rodzaj światła przed zakupem lamp. Ramię stoi nieruchomo w READY.
+
+1. ETC3 ze znanym zimnym lutem i brakującym elementem; te miejsca zapisane przed próbą.
+2. Ustawienia: obecne światło, lampka przy obiektywie z lewej, z prawej i z obu stron, lampka nisko na stole, światło ostre i przez papier.
+3. Przy każdym ustawieniu zdjęcie 16 mm i 50 mm.
+4. Porównanie: odblaski, cienie przy złączach, napisy, wygląd lutów, wpływ lakieru.
+
+Pomysły do oceny po próbie: dwie małe lampy po bokach obiektywu, włączane osobno, do całego skanu; osobna niska lampa do lutów; podwójna lampa błyskowa makro; filtr polaryzacyjny; obiektyw makro.
+
+Sprawdzone na papierze, nie na sprzęcie: Elgato Key Light Neo ma lokalne sterowanie przez Wi-Fi i USB, ale jest za duża na ramię. Dla Ulanzi EC65 nie znaleziono potwierdzenia sterowania z Linuksa.
