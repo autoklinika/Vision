@@ -97,6 +97,7 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 
 - **[W]** Docelowo operator jest w warsztacie, ale podczas skanu może robić coś innego.
 - To wymaga niezależnego zabezpieczenia, które zatrzyma ramię, gdy ktoś wejdzie w jego zasięg. Luxonis, program ani STOP w oknie nim nie są.
+- **[W]** Zabezpieczenie wdrożymy później. Najpierw próby zdjęć z oświetleniem.
 - Do czasu odbioru takiego zabezpieczenia operator jest przy ramieniu przez cały ruch, z E-STOP pod ręką.
 
 ## 7. Etapy i odbiór
