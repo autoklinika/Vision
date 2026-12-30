@@ -88,10 +88,23 @@ Kandydaci na modele, do sprawdzenia na własnych zdjęciach:
 | Zadanie | Gdzie | Kandydat |
 | --- | --- | --- |
 | Nałożenie zdjęcia na wzorzec | VENTUNO | OpenCV, bez AI |
-| Różnice względem dobrych płytek | VENTUNO | PatchCore z ResNet; potem AnomalyDINO z DINOv2, jeśli zadziała na NPU |
+| Różnice względem dobrych płytek | VENTUNO | PatchCore z ResNet; AnomalyDINO z DINOv2 (działa na NPU, próba niżej) |
 | Elementy i luty | VENTUNO | mały detektor, np. YOLOX, uczony na naszych płytkach |
 | Ręce na stole | Luxonis | MediaPipe Palm Detection, tylko jako dodatkowa kontrola |
 | Porównywanie i uczenie modeli | Minisforum | anomalib |
+
+### Próba AnomalyDINO na VENTUNO (31.12.2026)
+
+Zmierzone, bez ruchu ramienia i bez instalacji w systemie:
+
+- DINOv2-small (ONNX, kafelek 448×448) działa w całości na NPU przez `onnxruntime-qnn` 2.9.0. Potrzebne było dowiązanie `libcdsprpc.so` do `libcdsprpc.so.1`.
+- Czas na kafelek: 26 ms na NPU, 1243 ms na CPU. Zgodność cech z CPU: średnio 0,9997, najgorzej 0,9976.
+- Cała płytka ETC3 z jednego zdjęcia w podwójnym powiększeniu (143 kafelki): około 7 s z porównaniem.
+- Cyfrowo usunięte elementy, zdjęcie 16 mm, próg powyżej najwyższego fałszywego sygnału w polu elementów: duże 4/4, drobne najwyżej 11/30 (zależnie od powiększenia i wygładzania 2–11). Prosty OpenCV: duże 4/4, drobne 6/30.
+
+Ograniczenia: ta sama sztuka ETC3, to samo miejsce i światło, próg dobrany na tym samym zdjęciu, usterki udawane, a część „drobnych” wybrana automatycznie. Próba nie mówi nic o zimnych lutach ani o różnicach między sztukami.
+
+Wniosek: szybkość NPU nie jest przeszkodą. Dla drobnych elementów zdjęcie 16 mm nie wystarcza; do sprawdzenia 50 mm i docelowe światło.
 
 ## 5. Interfejs użytkownika
 
