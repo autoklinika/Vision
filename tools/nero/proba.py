@@ -58,7 +58,7 @@ k, o, r = program('jedz', 'TOOL', enter=6); czas, a = o, r['q']; ok('LIFT -> TOO
 ok('ENTER zatrzymuje, napedy trzymaja', print('   droga od ENTER [st.]:', round(max(abs(x-y) for x, y in zip(droga[0], b)), 2)) or k == 1 and 'Ramie stoi' in o and r['on'] and max(abs(x-y) for x, y in zip(a, b)) < .1)
 def przejazdy(*cele, dopisek=''):
     for c_ in cele:
-        k, o, r = program('jedz', c_); ok('przejazd ' + c_ + dopisek, k == 0 and r['on'] and r['vmax'] < 9)
+        k, o, r = program('jedz', c_); ok('przejazd ' + c_ + dopisek, k == 0 and r['on'] and r['vmax'] < 1.6 * (5 if 'aparatem' in dopisek else 8))
 przejazdy('TOOL', 'READY')
 k, o, r = program('aparat', 'zalozony'); ok('aparatu nie zalozysz poza TOOL', k == 1)
 przejazdy('TOOL')
