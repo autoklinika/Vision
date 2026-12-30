@@ -28,6 +28,14 @@ Dokument uzupełnia [fundament z 14.11](VISION_FOUNDATION_2026-11-14.md). Nie je
 
 Wzorzec powstaje z kilku sprawnych egzemplarzy, żeby było widać normalne różnice.
 
+### Główny przypadek użycia
+
+- **[W]** Vision ma pomóc przy ECU, które po standardowej naprawie nadal nie działa. Dziś najwięcej czasu zajmuje wtedy ręczne oglądanie płytki.
+- **[W]** Przegląd ma szukać przede wszystkim **brakujących elementów** i **zimnych lutów**.
+- **[W]** Jeśli ECU po standardowej naprawie działa, dalszy przegląd nie jest potrzebny.
+
+Do omówienia: sposób wykrywania zimnych lutów (zbliżenia pod kątem, światło z różnych stron) i miejsca zmieniane przez standardową naprawę, które nie są usterką.
+
 ## 3. Mapa płytki – podstawa danych
 
 - **[Z]** Każda płytka ma własny układ współrzędnych w mm. Zdjęcia, elementy, różnice i termowizja trafiają na tę samą mapę.
