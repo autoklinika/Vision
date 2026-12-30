@@ -47,6 +47,7 @@ Do omówienia: sposób wykrywania zimnych lutów (zbliżenia pod kątem, świat�
 
 - **[W]** Płytka jest od początku fotografowana precyzyjnie i systematycznie, cm po cm, na całej powierzchni.
 - **[W]** Większą szczegółowość można uzyskać, podjeżdżając ramieniem bliżej albo zakładając obiektyw makro.
+- **[W]** Cały proces, czyli zdjęcia i ich analiza, trwa najwyżej 60 minut.
 
 Do omówienia: siatka zapisana w mm na mapie płytki, wspólna dla wszystkich egzemplarzy i obiektywów, oraz to, czy makro obejmuje całą płytkę, czy wybrane miejsca.
 
