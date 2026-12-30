@@ -93,6 +93,12 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 - **[Z]** AI nie steruje ramieniem (zgodnie z REQ-006).
 - **[Z]** Stałe, rozproszone oświetlenie jest częścią systemu. Bez niego porównania będą zawodne.
 
+### Nadzór nad ramieniem
+
+- **[W]** Docelowo operator jest w warsztacie, ale podczas skanu może robić coś innego.
+- To wymaga niezależnego zabezpieczenia, które zatrzyma ramię, gdy ktoś wejdzie w jego zasięg. Luxonis, program ani STOP w oknie nim nie są.
+- Do czasu odbioru takiego zabezpieczenia operator jest przy ramieniu przez cały ruch, z E-STOP pod ręką.
+
 ## 7. Etapy i odbiór
 
 **[Z]** Kolejność i kryteria:
@@ -109,7 +115,7 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 - Osobny katalog na skany i drugi na wyniki na NAS.
 - **[W]** Lakier lub żel na płytce: rozważymy podczas prób fotografowania.
 - Do rozstrzygnięcia w tych samych próbach: oświetlenie, zdjęcia pod kątem, widoczność znanego zimnego lutu i potrzeba obiektywu makro.
-- Praca ramienia bez stałego nadzoru operatora i potrzebne zabezpieczenia.
+- Dobór zabezpieczenia: osłona z wyłącznikiem albo skaner bezpieczeństwa, i sposób zatrzymania NERO.
 - Stałe zasilanie aparatu.
 - VENTUNO po kablu zamiast Wi-Fi.
 - Odłożenie i ponumerowanie kilku sprawnych ETC3 tej samej rewizji oraz 2–3 uszkodzonych. Właściciel ma wiele ETC3.
