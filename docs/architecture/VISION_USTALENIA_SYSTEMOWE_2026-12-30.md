@@ -1,9 +1,9 @@
 # Vision jako system analizy PCB – ustalenia z 30.12.2026
 
-**Status:** zapis rozmowy z właścicielem. Każdy punkt ma oznaczenie:
+**Status:** ZATWIERDZONE przez właściciela 30.12.2026. Oznaczenia mówią, skąd pochodzi punkt:
 
 - **[W]** – decyzja lub kierunek podany przez właściciela,
-- **[P]** – propozycja wykonawcza, jeszcze bez osobnego zatwierdzenia.
+- **[Z]** – propozycja wykonawcza zatwierdzona przez właściciela.
 
 Dokument uzupełnia [fundament z 14.11](VISION_FOUNDATION_2026-11-14.md). Nie jest zgodą na ruch robota ani na wdrożenie.
 
@@ -11,16 +11,16 @@ Dokument uzupełnia [fundament z 14.11](VISION_FOUNDATION_2026-11-14.md). Nie je
 
 - **[W]** Vision ma być rozbudowanym systemem wizyjnym do analizy PCB, a nie krótkim testem na ETC3.
 - **[W]** System projektujemy równolegle z obecnymi testami.
-- **[P]** ETC3 jest pierwszą płytką testową. Wykrywanie i skan od razu działają na dowolnej PCB.
-- **[P]** Nieznana płytka też przechodzi cały skan. Profil ECU pomaga, ale nie jest warunkiem. To zmiana względem REQ-001 z fundamentu, gdzie operator najpierw wybiera typ ECU; wymaga zatwierdzenia.
+- **[Z]** ETC3 jest pierwszą płytką testową. Wykrywanie i skan od razu działają na dowolnej PCB.
+- **[Z]** Nieznana płytka też przechodzi cały skan. Profil ECU pomaga, ale nie jest warunkiem. To zmienia REQ-001 z fundamentu, gdzie operator najpierw wybierał typ ECU.
 
 ## 2. Co system ma dawać
 
 - **[W] A – najpierw:** porównanie płytki z dobrym egzemplarzem.
 - **[W] B – na przyszłość:** rozpoznanie elementów, także do porównywania różnych rewizji płytek.
-- **[P]** Później: szukanie uszkodzeń bez wzorca, termowizja, pełna dokumentacja egzemplarzy.
+- **[Z]** Później: szukanie uszkodzeń bez wzorca, termowizja, pełna dokumentacja egzemplarzy.
 
-**[P] Porównanie (A) w trzech krokach:**
+**[Z] Porównanie (A) w trzech krokach:**
 
 1. Jaka to płytka i rewizja. Brak dopasowania daje wynik „nieznana rewizja”, a nie listę usterek.
 2. Różnice względem wzorca tej samej rewizji: brak, zamiana, przebarwienie, spalenie, korozja.
@@ -30,16 +30,16 @@ Wzorzec powstaje z kilku sprawnych egzemplarzy, żeby było widać normalne ró�
 
 ## 3. Mapa płytki – podstawa danych
 
-- **[P]** Każda płytka ma własny układ współrzędnych w mm. Zdjęcia, elementy, różnice i termowizja trafiają na tę samą mapę.
-- **[P]** Wzorzec to także lista miejsc na mapie: położenie, wymiar, wycinek zdjęcia, później oznaczenie układu. To przygotowanie pod B.
-- **[P]** Egzemplarz ma typ, rewizję, numer i historię skanów.
-- **[P]** Każda analiza jest osobnym modułem, który czyta gotowy skan. Nie potrzebuje robota.
+- **[Z]** Każda płytka ma własny układ współrzędnych w mm. Zdjęcia, elementy, różnice i termowizja trafiają na tę samą mapę.
+- **[Z]** Wzorzec to także lista miejsc na mapie: położenie, wymiar, wycinek zdjęcia, później oznaczenie układu. To przygotowanie pod B.
+- **[Z]** Egzemplarz ma typ, rewizję, numer i historię skanów.
+- **[Z]** Każda analiza jest osobnym modułem, który czyta gotowy skan. Nie potrzebuje robota.
 
 ## 4. Podział między komputery
 
 - **[W]** Kierunek: VENTUNO robi zdjęcia przy pomocy NERO i wysyła zbiór na GlobalNAS, a analiza działa na mocniejszym Minisforum.
 
-| Miejsce | Rola **[P]** |
+| Miejsce | Rola **[Z]** |
 | --- | --- |
 | VENTUNO | Luxonis, ruch, zdjęcia, szybka kontrola jakości każdego ujęcia, zapis skanu |
 | GlobalNAS | archiwum skanów i wspólny magazyn |
@@ -47,7 +47,7 @@ Wzorzec powstaje z kilku sprawnych egzemplarzy, żeby było widać normalne ró�
 
 VENTUNO zachowuje wykrywanie ECU i kontrolę zdjęć, bo nieudane ujęcie trzeba powtórzyć, zanim płytka zejdzie ze stołu.
 
-**[P] Zasady przekazywania skanów:**
+**[Z] Zasady przekazywania skanów:**
 
 1. Najpierw zapis na dysku VENTUNO, potem wysyłka. Brak sieci nie przerywa skanu.
 2. Skan jest gotowy dopiero po znaczniku „kompletny” z listą plików i sumami SHA-256.
@@ -59,7 +59,7 @@ Szacunek: ok. 42 MB na ujęcie RAW + JPEG, ok. 0,5 GB na skan ETC3. Mapa i poró
 
 ## 5. Interfejs użytkownika
 
-**[P]** Właściciel poprosił o ocenę WebGUI. Rekomendacja, jeszcze niezatwierdzona:
+**[Z]** Podział interfejsu:
 
 - **Silnik Vision** ma całą logikę. Interfejsy tylko pokazują dane i przekazują decyzje.
 - **Panel stanowiska** (obecne okno GTK): położenie ECU, zatwierdzenie celu, skan, STOP, kalibracja. Docelowo jedno okno zamiast trzech.
@@ -70,15 +70,15 @@ Obecne WebGUI i jego autostart na VENTUNO są od 30.12 wyłączone na polecenie 
 
 ## 6. Zasady rozwoju
 
-- **[P]** Każdy nowy kawałek jest od razu częścią systemu i od razu działa na prawdziwej płytce. Bez kolejnych osobnych okien i bez budowania na zapas.
-- **[P]** Z kodu Core z listopada bierzemy to, co się przyda (sesje, archiwum, biblioteka). Nie przenosimy wszystkiego.
+- **[Z]** Każdy nowy kawałek jest od razu częścią systemu i od razu działa na prawdziwej płytce. Bez kolejnych osobnych okien i bez budowania na zapas.
+- **[Z]** Z kodu Core z listopada bierzemy to, co się przyda (sesje, archiwum, biblioteka). Nie przenosimy wszystkiego.
 - **[W]** Native first: najpierw rozwiązania producentów i standardowe biblioteki.
-- **[P]** AI nie steruje ramieniem (zgodnie z REQ-006).
-- **[P]** Stałe, rozproszone oświetlenie jest częścią systemu. Bez niego porównania będą zawodne.
+- **[Z]** AI nie steruje ramieniem (zgodnie z REQ-006).
+- **[Z]** Stałe, rozproszone oświetlenie jest częścią systemu. Bez niego porównania będą zawodne.
 
 ## 7. Etapy i odbiór
 
-Kolejność i kryteria są propozycją **[P]**.
+**[Z]** Kolejność i kryteria:
 
 | Etap | Odbiór |
 | --- | --- |
@@ -89,7 +89,6 @@ Kolejność i kryteria są propozycją **[P]**.
 
 ## 8. Otwarte sprawy
 
-- Zatwierdzenie punktów **[P]**, zwłaszcza podziału interfejsu i skanu bez wybranego profilu.
 - Osobny katalog na skany i drugi na wyniki na NAS.
 - Oświetlenie stanowiska.
 - VENTUNO po kablu zamiast Wi-Fi.
