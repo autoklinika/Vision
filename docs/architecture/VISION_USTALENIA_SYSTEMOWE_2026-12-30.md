@@ -83,6 +83,16 @@ Szacunek: ok. 42 MB na ujęcie RAW + JPEG, ok. 0,5 GB na skan ETC3. Mapa i poró
 - Do zatwierdzenia: Minisforum uczy modele i robi dokładną analizę z raportem, VENTUNO uruchamia gotowe modele. Luxonis: głębia, położenie płytki, wykrywanie rąk i przedmiotów jako dodatkowa kontrola, nie zabezpieczenie.
 - Do sprawdzenia: działanie układu AI w VENTUNO na własnym modelu, sterowanie światłem przez wbudowany mikrokontroler.
 
+Kandydaci na modele, do sprawdzenia na własnych zdjęciach:
+
+| Zadanie | Gdzie | Kandydat |
+| --- | --- | --- |
+| Nałożenie zdjęcia na wzorzec | VENTUNO | OpenCV, bez AI |
+| Różnice względem dobrych płytek | VENTUNO | PatchCore z ResNet; potem AnomalyDINO z DINOv2, jeśli zadziała na NPU |
+| Elementy i luty | VENTUNO | mały detektor, np. YOLOX, uczony na naszych płytkach |
+| Ręce na stole | Luxonis | MediaPipe Palm Detection, tylko jako dodatkowa kontrola |
+| Porównywanie i uczenie modeli | Minisforum | anomalib |
+
 ## 5. Interfejs użytkownika
 
 **[Z]** Podział interfejsu:
