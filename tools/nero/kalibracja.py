@@ -353,7 +353,7 @@ def policz(zdjecia, lux, rozmiar=(6000, 4000), kontrola=True):
     def reszty(p):
         X, B = mac(p[:3], p[3:6]), mac(p[6:9], p[9:12]); dq = np.r_[0, p[17:22], 0]; k = np.array([[p[12] * 4000, 0, p[13] * 3000], [0, p[12] * 4000, p[14] * 2000], [0, 0, 1]])
         return np.concatenate([(cv2.projectPoints(o, *(lambda S: (cv2.Rodrigues(S[:3, :3])[0], S[:3, 3]))(np.linalg.inv(fk(q + dq) @ X) @ B), k,
-                                np.array([p[15], p[16], 0, 0]))[0].reshape(-1, 2) - u).ravel() for q, o, u in zip(Q, ob, px)] 
+                                np.array([p[15], p[16], 0, 0]))[0].reshape(-1, 2) - u).ravel() for q, o, u in zip(Q, ob, px)]
                               + [[((B @ sr)[2] - BLAT_Z) * 1000 * WAGI[0]], np.degrees(B[:2, 2]) * WAGI[1], p[17:22] * WAGI[2]])
     p0 = np.r_[wek(X), wek(B), K[0, 0] / 4000, K[0, 2] / 3000, K[1, 2] / 2000, D.ravel()[:2], np.zeros(5)]
     x = dopasuj(reszty, p0); r = reszty(x)[:-8]; dq = np.r_[0, x[17:22], 0]; A = [fk(q + dq) for q in Q]
