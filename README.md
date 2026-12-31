@@ -11,6 +11,7 @@ Vision to modułowy system dokumentowania i inspekcji sterowników ECU oraz pły
 | Obszar | Stan i zakres |
 | --- | --- |
 | [Vision Guided Positioning V1](docs/baselines/VISION_GUIDED_POSITIONING_V1_2026-11-23.md) | LAB ACCEPTED 23.11: fizyczne dojazdy NERO do celów ETC3/PTM i powrót do PARK; zamrożona baza laboratoryjna |
+| [NERO: cykl, kalibracja, dojazd nad cel](docs/baselines/VISION_NERO_CYKL_KALIBRACJA_CEL_2026-12-30.md) | LAB 30.12: zdjęcia ETC3 z ramienia, kalibracja Luxonis – NERO – Sony, pierwszy dojazd nad cel z błędem 3,3 mm. Kod: [`tools/nero`](tools/nero/README.md) |
 | [NERO SLEEP – READY](docs/baselines/VISION_NERO_SLEEP_READY_2026-12-29.md) | LAB 29.12: pełny cykl ramienia i przejazd TOOL ↔ READY z aparatem Sony A6100, pod nadzorem operatora. Kod: [`tools/nero`](tools/nero/README.md). Bez zdjęć |
 | [Vision Core](src/vision_core/README.md) | Merged: fundament, fotografia offline, powtarzalność, rozszerzenia i audyty ([#39](https://github.com/autoklinika/Vision/pull/39)–[#45](https://github.com/autoklinika/Vision/pull/45)); nie stanowią pełnego wdrożenia sprzętowego |
 | [ECU Reference Profiles i biblioteka](docs/implementation/VISION_ECU_LIBRARY_BACKEND_V1.md) | Merged: katalog, model wzorcowy, wersje, walidacja, robocze profile, backend biblioteki ([#46](https://github.com/autoklinika/Vision/pull/46)–[#49](https://github.com/autoklinika/Vision/pull/49)); ETC3 DRAFT / NOT_READY |
@@ -30,7 +31,7 @@ Vision to modułowy system dokumentowania i inspekcji sterowników ECU oraz pły
 
 ## Kolejne pakiety
 
-**Priorytet od 29.12.2026: pierwsze zdjęcie ECU wykonane ramieniem.** Sterowanie MANUAL jest odłożone. Kolejność: [rejestr 29.12](docs/operations/REPOSITORY_REGISTER_2026-12-29.md#kierunek-prac). Poniższa tabela to stan z 25.11.
+**Priorytet od 30.12.2026: Luxonis znajduje ECU, a ramię dojeżdża nad nie z aparatem.** Pierwsze zdjęcia ECU z ramienia wykonano 30.12. Sterowanie MANUAL jest odłożone. Kolejność: [rejestr 29.12](docs/operations/REPOSITORY_REGISTER_2026-12-29.md#kierunek-prac). Poniższa tabela to stan z 25.11.
 
 Dwa równoległe tory, bez kopiowania logiki systemu do klienta:
 

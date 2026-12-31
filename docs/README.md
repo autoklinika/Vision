@@ -27,6 +27,7 @@
 
 ## Odbiory i kalibracja
 
+- [NERO: cykl ze zdjęciami, kalibracja i dojazd nad cel, 30.12](baselines/VISION_NERO_CYKL_KALIBRACJA_CEL_2026-12-30.md).
 - [NERO SLEEP – READY z aparatem, 29.12](baselines/VISION_NERO_SLEEP_READY_2026-12-29.md), [program ruchu](../tools/nero/README.md).
 - [Zamrożony VGP V1, 23.11](baselines/VISION_GUIDED_POSITIONING_V1_2026-11-23.md).
 - [Station Calibration V1](calibration/VISION_STATION_CALIBRATION_V1.md), [checklista pomiarów](calibration/MEASUREMENT_CHECKLIST_V1.md).

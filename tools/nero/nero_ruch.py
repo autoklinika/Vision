@@ -26,14 +26,14 @@ APARAT = PROFIL / 'aparat.cdr'         # atrapa + Sony z obiektywem, powiekszone
 APARAT_SHA256 = '3bb68673d2ceeec45683044d9b93b76378a7166d8f87e701939e7e90d2ad34be'
 ZNACZNIK = PROFIL.parent / 'APARAT_ZALOZONY'
 OSIE = [f'joint{i}' for i in range(1, 8)]
-PREDKOSC = 3.0         # najszybsza os, stopnie/s
-PREDKOSC_APARAT = 2.0  # TOOL <-> READY z aparatem
+PREDKOSC = 8.0         # najszybsza os, stopnie/s
+PREDKOSC_APARAT = 5.0  # TOOL <-> READY z aparatem
 PREDKOSC_BLAT = 1.0    # odcinek SLEEP <-> LIFT
 PRZYSPIESZENIE = 5.0   # stopnie/s2
 START_MAX = 0.5        # najwieksza odleglosc od trasy przed startem, stopnie
 CEL_MAX = 0.3          # dokladnosc dojazdu, stopnie
 ODCHYLKA_MAX = 2.0     # przerwanie ruchu, stopnie
-WIEK_MAX = 0.5         # najstarsza telemetria, s; 3 st./s * 0,5 s = 1,5 st., tyle co wczesniej 5 * 0,3
+WIEK_MAX = 0.25        # najstarsza telemetria, s; 8 st./s * 0,25 s = 2 st.; zmierzone maksimum 0,09 s
 
 
 class Blad(RuntimeError):
@@ -114,8 +114,15 @@ def jedz(r, trasa, punkty, cel, potwierdz, aparat=False):
         raise Blad('na J7 jest aparat, a ramie jest ponizej TOOL; ruch zablokowany')
     pozycje = [trasa[i] for i in idx]
     przy_blacie = min(idx) < punkty['LIFT']
+    wykonaj(r, pozycje, PREDKOSC_BLAT if przy_blacie else PREDKOSC_APARAT if aparat else PREDKOSC,
+            cel, potwierdz, przy_blacie, aparat)
+
+
+def wykonaj(r, pozycje, vmax, cel, potwierdz, przy_blacie=False, aparat=False):
+    """Jeden ruch przez podane pozycje. Wspolny dla stalej trasy i kalibracji."""
+    q = r.q()
     r.sprawdz_kolizje(pozycje, przy_blacie, aparat)
-    plan = rozklad(pozycje, PREDKOSC_BLAT if przy_blacie else PREDKOSC_APARAT if aparat else PREDKOSC)
+    plan = rozklad(pozycje, vmax)
     print(f'Cel {cel}, czas {plan[-1][0]:.0f} s. Zmiana osi:',
           [round(b - a, 1) for a, b in zip(q, pozycje[-1])])
     if not potwierdz(cel):
@@ -203,7 +210,7 @@ class Robot:
         self.rclpy, self.SetBool, self.Empty = rclpy, SetBool, Empty
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
         self.n = rclpy.create_node('nero_ruch')
-        self.dane, self.goal, self.wynik = {}, None, None
+        self.dane, self.goal, self.wynik, self.odchylka = {}, None, None, 0.0
         for klucz, typ, temat in (('osie', JointState, self.A + 'feedback/joint_states'),
                                   ('ramie', DiagnosticArray, self.A + 'feedback/arm_status'),
                                   ('napedy', DiagnosticArray, self.A + 'feedback/motor_status'),
@@ -425,10 +432,13 @@ class Robot:
 
     def gotowe(self):
         self.rclpy.spin_once(self.n, timeout_sec=0.02)
+        if (s := self.dane.get('jtc')) is not None and s.error.positions:
+            self.odchylka = max(self.odchylka, *(abs(math.degrees(v)) for v in s.error.positions))
         if self.wynik.done():
             w = self.wynik.result()
             if w.status != 4 or w.result.error_code:
                 raise Blad(f'regulator przerwal: {w.result.error_code} {w.result.error_string}')
+            print(f'Najwieksza odchylka od trasy w ruchu {self.odchylka:.2f} st. (limit {ODCHYLKA_MAX})')
             return True
         if time.monotonic() > self.termin:
             raise Blad('przekroczony czas')
@@ -449,6 +459,7 @@ class Robot:
         try:
             for x in f[:2]:
                 self.odbierz(x, 2.0)
+            self.czekaj(0.3)      # STOP juz dziala; ramie uspokaja sie po wiekszej predkosci
             a = self.q()
             self.czekaj(0.5)
             p = self.problem()
