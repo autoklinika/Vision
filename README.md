@@ -23,6 +23,7 @@ Vision to modułowy system dokumentowania i inspekcji sterowników ECU oraz pły
 
 ## Rozpocznij tutaj
 
+- [**Ustalenia systemowe, 30.12.2026**](docs/architecture/VISION_USTALENIA_SYSTEMOWE_2026-12-30.md) — dokąd zmierza Vision jako system analizy PCB.
 - [Indeks aktualnej dokumentacji i ADR](docs/README.md) — obowiązujące decyzje, kontrakty, testy, raporty i materiały historyczne.
 - [Mapa kodu](src/README.md) — odpowiedzialność istniejących modułów.
 - [Testy offline](tests/README.md) i [testy WebGUI](webgui/README.md) — niezależne od sprzętu.

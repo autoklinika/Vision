@@ -6,6 +6,7 @@
 
 | Dokument | Status |
 | --- | --- |
+| [**Vision jako system analizy PCB, 30.12**](architecture/VISION_USTALENIA_SYSTEMOWE_2026-12-30.md) | ZATWIERDZONE 30.12, bieżący kierunek; zmienia REQ-001 fundamentu |
 | [Fundament Vision, 14.11](architecture/VISION_FOUNDATION_2026-11-14.md) | zaakceptowany kierunek greenfield / ETC3-first; późniejsze ADR rozstrzygają szczegóły |
 | [ADR Core — hardware independence](architecture/ADR_VISION_CORE_HARDWARE_INDEPENDENCE_2026-11-23.md) | ACCEPTED |
 | [Workflow V1 S01–S11](workflows/VISION_INSPECTION_WORKFLOW_V1.md) | PRELIMINARILY ACCEPTED, szczegóły podczas implementacji |
